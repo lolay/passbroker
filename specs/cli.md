@@ -1,0 +1,610 @@
+# passbroker CLI
+
+Status: draft, 2026-12-10; Q1 answered and refusals (F8, exit `5`) added 2026-12-10. Owner: needed, review.
+
+The open-source CLI an agent session (or a person at a terminal) runs to borrow the
+person's identity at each provider for a short, approved, revocable grant. It speaks
+[session/v1](session-v1.md) to a broker, and [fake-broker.md](fake-broker.md)
+stands in for the broker while the commercial service is built.
+
+This spec is the product's CLI design notes (their decisions through 2026-12-09)
+turned into a build contract. It
+decides what the notes left open and marks those `(decided here)`. It doesn't
+reopen what they settled.
+
+## Principles
+
+- **Built for ephemeral cloud runners and self-hosted agents first.** The usual
+  machine has never seen Passbroker, will be destroyed without `end`, has no
+  keychain, browser or person at its terminal, and shows the agent a command's output
+  only when it exits. Every default assumes that machine. A developer's own host, a
+  persistent VM and a person running the CLI by hand outside any agent still work,
+  and never at the cost of the first case.
+- **Commands are the steps in an empty session.** `status`, `start`, `add`,
+  `extend`, `end`. An agent maps each step to one command without knowing the
+  session's state; a command run at the wrong step names the right one.
+- **The CLI never approves.** Approving is the person's act on a trusted device. No
+  command, flag or message uses the word as a verb the CLI performs.
+- **Native hooks, no wrapper.** After a grant, plain `gcloud`, `aws`, `gh`, `git`,
+  `kubectl` and the SDKs act as the person. No `exec`, no `shell`, no `env` to
+  source.
+- **Someone else's login is never touched.** That provider is declined with the fix.
+- **Fail closed, clean up always.** `end` is idempotent and works offline.
+
+## Commands
+
+```
+passbroker status  [--wait] [--json]
+passbroker start   [provider...] [--for 30m] [--org acme] [--name brave-otter] [--no-wait] [--json]
+passbroker add     <provider...> [--for 30m] [--no-wait] [--json]
+passbroker extend  [provider...] [--for 30m] [--no-wait] [--json]
+passbroker end     [--json]
+passbroker token   <provider>
+passbroker doctor  [--json]
+passbroker try     [--json]
+passbroker help    [command | agents | providers]
+passbroker completion <bash|zsh|fish|powershell>
+passbroker man
+passbroker serve                      (hidden: started by start, stopped by end)
+```
+
+Global flags: `--account`, `--config-dir`, `--quiet`, `--no-color` (and `NO_COLOR`), `--locale`, `-h`/`--help`,
+`-v`/`--version`. Providers are positional and lower-case catalog ids (`gcp`,
+`aws`, `azure`, `github`, `databricks`, `kubernetes`, ...). Because fang adds `help`,
+`completion` and `man`, no provider may take those names.
+
+**Removed in the notes; do not bring back:** `login`, `request`, `setup`, `wait`,
+`revoke`, `logout`, `restore`, `shell`, `exec`, `put`, `env`, `mcp`, `tray`,
+`sessions`, `--force`, `--transport`. (`put` and `env` return with results
+locations, a later milestone.)
+
+### `status`
+
+What this machine has and could get. With no session it makes no broker call
+(decided here): it reports platform detection, what the platform provides, and
+`no session; run passbroker start <provider>`. With a session it reads the session
+from the broker and shows every provider as `granted` (with expiry),
+`platform-provided`, `pending`, `requestable` or `not-allowed`. `--wait` blocks until
+an open ask settles, then prints the result block.
+
+### `start`
+
+Makes the session and asks for providers (or the `.passbroker.yaml` defaults, or
+the org's defaults when neither names any). Steps: make the session key, detect the
+platform and any attestation, check each provider's existing login on this machine,
+call device authorization, print the ask, launch `serve`, wait. The source's
+`repository`, `ref` and `commit` come from git in the working directory (the
+`origin` remote's `owner/name`, the current branch or tag, `HEAD`); outside a git
+checkout they're empty, and git missing is not an error. With a live
+session it changes nothing: `session brave-otter is live; run passbroker add aws`.
+`--name` overrides the proposed name; the broker may still suffix it.
+
+**Code first** (decided 2026-12-09). The session starts tied to no one. `start`
+prints a code (`K7QX-9P2M`), a link (`https://app.passbroker.io/a/K7QX9P2M`, a
+universal link that opens the app on a phone that has it and the web approve page
+otherwise) and, on a terminal at least 40 columns wide, a QR code of that link. The
+person taps the link (in the Claude app showing the agent's output, say), scans the
+QR, or types the code in the app or on the web; that binds the session to the
+account they're signed into, they approve, and the CLI carries on. No account, no
+flag, no environment setup needed. Having the code already proves the person saw
+this session's output.
+
+**Push, for power users.** `PASSBROKER_ACCOUNT` (your email or username, set once as
+an environment variable in the Claude cloud environment's or self-hosted runner's
+settings), `--account`, the account this config directory last approved with, or an
+attestation that names the person let the broker push the ask straight to their
+phone, so there's nothing to type. The name is only a hint: the push carries a
+two-digit number the CLI also prints, and the person picks it from three (in the
+app, or right in the notification) before anything is bound.
+Pushes from hints are rate-limited and quiet ([session-v1.md](session-v1.md)), so
+naming someone else's account can't flood them. The code, link and QR are still
+printed, so either path works.
+
+Org resolution: `--org`, then `.passbroker.yaml` `org:`, then the person's last
+active org. An attested session whose platform account is registered to an org
+goes there.
+
+### `add`
+
+Asks for more providers on the live session. The session is already bound to a
+person, so the ask goes to their phone as a push with a fresh number to pick,
+approved with Face ID or an authenticator code; asks are rate-limited. `--for` sets
+the new providers' grant, which may end at a different time from the others'. With
+no session: `no session; run passbroker start aws`.
+
+### `extend`
+
+Asks to extend every grant, or the named ones, by `--for` from now: a push to the
+person's phone, approved like `add`. The phone also offers Extend on its own, 5 minutes before a
+grant ends (an hour before, for grants over 4 hours); that path needs no CLI call.
+
+### `end`
+
+No approval. Stops `serve`, removes every credential and config line it wrote
+(from the manifest, below), tells the broker, prints the session link. If the
+broker is unreachable it still cleans up, leaves a retry for the next run of any
+command, and the grant expires on its own. Idempotent: the agent's panic button and
+the cleanup after a crash. The plugin's `SessionEnd` hook runs it.
+
+### `token`
+
+Prints a token in the provider's shape to stdout and nothing else. It's what
+`credential_process`, the git credential helper and the kube exec plugin call, and
+the escape hatch for env-only tools: `FOO_TOKEN=$(passbroker token foo) foo deploy`.
+It reads `serve`'s cache over the local socket and only calls the broker on a miss.
+Formats: `gcp`, `github`, `azure`, `databricks` print the bare access token; `aws`
+prints the `credential_process` JSON (`Version: 1`); `kubernetes` prints an
+`ExecCredential`. `--for-hook git` and `--for-hook kube` select the helper
+protocols (decided here; the adapters write these flags into the tools' config).
+
+### `doctor`
+
+A triage-style board (`[✓] [!] [✗] [ℹ]`): binary version and update, platform
+detection and attestation, broker reachable and clock skew under 60s, state
+directory permissions, `serve` alive and its socket, each installed hook pointing at
+this binary, other people's logins, and leftovers from a session that never ended
+(with the command to clean them).
+
+**A host the network refused.** A cloud environment on a limited network (Claude
+Code's Limited level, the default for a new environment) allows a fixed list of
+hosts, and the broker isn't on it: its default list has `*.googleapis.com`,
+`accounts.google.com` and `*.amazonaws.com`, but not the broker's host, nor Azure's
+`management.azure.com`. When an egress proxy refuses a host (a `403` from the proxy
+rather than from the host, or a refused `CONNECT`), every command says which, in one
+line the agent can relay: `api.passbroker.io isn't reachable from this environment;
+add it to the environment's allowed domains`, and exits `1`. `doctor` checks the
+broker and each provider host the platform's adapters use, the same way (decided
+2026-12-10).
+
+### `try`
+
+A sample approval, to see Passbroker work end to end on this machine without a
+connected provider. It starts a session marked sample (device authorization with
+`sample=true`, no providers), prints the code, link and QR as `start` does, and
+waits. The approval screens say "Sample: grants nothing". When the person approves,
+the session ends at once with no grants, and the CLI prints
+`Success! Passbroker works here. Approved by alex@example.com.` and exits `0`; no
+`serve`, no hooks, no session left to end. Denied exits `2`, unanswered `1`. With a
+live session it still runs, alongside it. The console's setup step (W4) hands agents
+a prompt that runs it.
+
+### Help topics
+
+`passbroker help agents` prints the agent guide (the same text as the plugin's
+skill). `passbroker help providers` prints the catalog with each provider's
+delivery and what it writes. Both are cobra help topics, not commands.
+
+## Flows (the terminal "screens")
+
+The mock output below is the contract for golden tests. Marks are one column wide,
+never emoji: `⠋` asking (cyan), `✓` granted (green), `+` added (green), `–`
+platform-provided (grey), `⊘` declined (grey), `✗` failed or revoked (red).
+
+### F1. First start, on a terminal
+
+```text
+$ passbroker start gcp github
+passbroker · session brave-otter (claude, lolay/agent-images)
+
+  ▄▄▄▄▄▄▄ ▄ ▄▄ ▄▄▄▄▄▄▄   Approve this session:
+  █ ▄▄▄ █ ▀█▄▀█ █ ▄▄▄ █   scan, or open https://app.passbroker.io/a/K7QX9P2M
+  █ ███ █ ▄▀ ▀▄ █ ███ █   or enter K7QX-9P2M in the Passbroker app
+  █▄▄▄▄▄█ █ ▀ █ █▄▄▄▄▄█   or at app.passbroker.io
+  ▄▄ ▄ ▄▄▄██▀▄▄ ▄  ▄ ▄
+  ...                     (QR abridged here)
+
+  ⠋ gcp
+  ⠋ github
+  Expires in 4:48 · Ctrl-C to cancel
+```
+
+After the person approves (here with GitHub removed and Azure added), the live area
+is replaced by the result block:
+
+```text
+Signed in as gary@example.com in acme · session brave-otter (claude, lolay/agent-images)
+  ✓ granted     gcp      until 14:32
+  + added       azure    until 14:32 · added by you in the app
+  ⊘ declined    github   removed by you
+2 granted · asked for 2, 1 added, 1 declined
+https://app.passbroker.io/acme/sessions/brave-otter
+```
+
+Exit `0`. Ctrl-C cancels the ask (operation 7) and exits `130`. With a known
+account (push path) the right-hand text leads with `Sent to your phone: pick 42`,
+and the code lines follow. `--no-qr` drops the QR; it's never printed when stdout
+isn't a terminal.
+
+### F2. Agent start, output only at exit
+
+```text
+$ passbroker start gcp --no-wait
+passbroker · session brave-otter (claude, lolay/agent-images)
+Approve: https://app.passbroker.io/a/K7QX9P2M (or enter K7QX-9P2M in the Passbroker app)
+Next: passbroker status --wait
+```
+
+Exit `0` with the ask open. The agent relays the link (or calls the hosted
+connector's `approve` tool), then:
+
+```text
+$ passbroker status --wait
+waiting for approval…
+Signed in as gary@example.com in acme · session brave-otter (claude, lolay/agent-images)
+  ✓ granted     gcp      until 14:32
+1 granted
+```
+
+When stdout isn't a terminal, the start output is F2's three lines followed by
+`waiting for approval…` and the result block: no spinner, no redraws. The terminal
+check runs once at startup, as ghx's `ui.SetupTerminal` does.
+
+### F3. No account yet
+
+```text
+$ passbroker start gcp
+passbroker · session brave-otter (local, ~/src/acme)
+
+  Passbroker lends this session your own Google Cloud login for 30 minutes,
+  after you approve it on your phone or at app.passbroker.io.
+  You don't have an account yet. Open this link to make one; this session
+  waits and asks for your approval as soon as you're in:
+
+  https://app.passbroker.io/approve?code=K7QX-9P2M
+
+  ⠋ waiting for sign-up · expires in 4:48
+```
+
+Then F1 from the approval on.
+
+### F4. Someone else is signed in
+
+```text
+  ⊘ declined    gcp      gcloud is signed in as sam@example.com on this machine
+                          sign them out first: gcloud auth revoke sam@example.com
+```
+
+Decided before the ask is sent: that provider is left out of the ask, sent as a
+`local_declines` entry so the approval screen shows it greyed with the reason, and
+reported, so the person isn't asked for something the CLI won't install.
+
+### F5. Add, extend, end
+
+```text
+$ passbroker add aws --for 2h
+  Approve on your phone: pick 17
+  ⠋ aws
+...
+  ✓ granted     aws      until 16:05
+
+$ passbroker extend --for 1h
+  Approve on your phone: pick 63
+...
+  ✓ extended    gcp      until 15:32
+  ✓ extended    aws      until 16:05 (already longer)
+
+$ passbroker end
+Ended brave-otter · gcp, aws cleared · https://app.passbroker.io/acme/sessions/brave-otter
+```
+
+### F6. Revoked from the phone
+
+`serve` prints to the session's terminal (stderr of the process that started it,
+and the log), clears every hook within a second of the event and confirms that to
+the broker, which turns the person's Revoking into Revoked:
+
+```text
+✗ access revoked by gary@example.com from the Passbroker app · gcp, aws cleared
+```
+
+The next `gcloud` call fails with the tool's own "no credentials" error; the
+`PostToolUse` hook then suggests `passbroker start`.
+
+### F7. Status
+
+```text
+$ passbroker status
+session brave-otter (claude, lolay/agent-images) in acme · ends 14:32
+  ✓ granted            gcp          until 14:32
+  – platform-provided  github       Claude Code's GitHub proxy
+  · requestable        aws, azure
+  ⊘ not-allowed        databricks   not allowed in acme
+```
+
+`·` joins the marks table as `requestable` (grey) (decided here).
+
+### F8. Refused
+
+Decided 2026-12-10. When the broker refuses (an ask ended with `ORG_SUSPENDED`,
+`ORG_PAUSED` or `MEMBER_SUSPENDED`, or a call failed with `org-suspended`,
+`org-paused`, `member-suspended` or `provider-paused`; [session-v1.md](session-v1.md)
+"Refusals"), the CLI prints one line and exits `5`, so an agent stops instead of
+trying again another way:
+
+```text
+✗ refused: acme is suspended. Passbroker won't accept new asks for it, and retrying won't help. https://api.passbroker.io/problems/org-suspended
+```
+
+The reason's words: "acme is suspended", "acme has paused all access", "your
+membership in acme is suspended", "acme has paused github" (every provider asked
+for). The URL is the `helpUrl` or problem `type`, a public help page for the reason.
+A paused provider in an ask that otherwise settles is a result line, and the usual
+exit code follows from the rest:
+
+```text
+  ⊘ declined    github   paused in acme · https://api.passbroker.io/problems/provider-paused
+```
+
+A wrong number picked on a push is not a refusal: `✗ the wrong number was picked on
+the phone; nothing was granted. Run passbroker start again with the person
+watching.` and exit `2`. `serve` prints the same refused line when a revoke carries
+a reason (F6), so the session's terminal says why access stopped.
+
+## Exit codes
+
+| Code | Meaning | Commands |
+|---|---|---|
+| `0` | At least one provider granted or already provided; a sample approved (`try`); or the command did its job | all |
+| `1` | No answer: ask expired, broker unreachable, session invalid | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
+| `2` | The ask settled but nothing was granted (for `try`: denied) | `start`, `try`, `add`, `extend`, `status --wait` |
+| `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml` (decided here, matching triage) | all |
+| `4` | `doctor` found a failure (`[✗]`); warnings alone exit `0` | `doctor` |
+| `5` | Refused: the broker won't accept asks for this reason (an organization or member refusal, or every provider asked for paused; F8). Retrying won't help; tell the person (decided 2026-12-10) | `start`, `try`, `add`, `extend`, `status --wait` |
+| `130` | Interrupted | all |
+
+`--json` doesn't change the code.
+
+## Output
+
+- **stdout is for data, stderr is for people.** Human lines (asks, spinners, result
+  blocks) go to stderr; `--json` writes one JSON document to stdout and nothing else;
+  `token` writes only the token. An agent can always capture stdout safely.
+- **`--json`** on `start`, `add`, `extend`, `status`, `end`, `doctor`. Keys are
+  lowerCamel, fixed order (a golden test locks it, as triage's `TestJSON_KeyOrder`):
+
+  ```json
+  {"session": {"name": "brave-otter", "state": "ACTIVE", "organization": "acme",
+    "webUrl": "https://app.passbroker.io/acme/sessions/brave-otter"},
+   "ask": {"number": "", "userCode": "K7QX-9P2M",
+    "approveUrl": "https://app.passbroker.io/a/K7QX9P2M",
+    "verificationUri": "https://app.passbroker.io/approve", "state": "APPROVED"},
+   "providers": [
+    {"provider": "gcp", "result": "GRANTED", "reason": "", "expiresAt": "2026-12-09T14:32:00Z", "next": ""}]}
+  ```
+
+  With `--no-wait` the `ask` is present and `providers` shows `PENDING`. A refused
+  or mismatched ask adds `"endReason"` and `"helpUrl"` to `ask`, and a paused
+  provider's entry has `"reason": "PAUSED_BY_ORG"` and its `helpUrl`.
+- **`--quiet`** drops everything but errors and the final one-line summary.
+- **Version**: `passbroker 0.3.1+abc1234 (412)`, baked by `-ldflags -X`
+  (versioning.md, ghx's `buildinfo`).
+- **Errors name the fix**: `gcp not granted; run passbroker add gcp`.
+- **Redaction**: every error and log line goes through a `redact` package (ghx's,
+  copied); no token is ever printed except by `token`.
+
+## Language
+
+Decided 2026-12-10, the same model as `nowline` ([lolay/nowline specs/localization.md](https://github.com/lolay/nowline/blob/main/specs/localization.md)).
+English, Spanish and French ship together when the hosted service opens to everyone;
+until then the CLI is English only, but every human string already goes through the
+message bundles.
+
+- **Never translated:** command names, flags, provider ids, help topic names, env var
+  names, `--json` keys and enum values, exit codes, problem types, and the session's
+  name and codes. Scripts, agents and the plugin depend on them.
+- **Translated:** the human lines on stderr (asks, spinners, result blocks, errors
+  and their fixes), `--help` text, the `help agents` and `help providers` topics, and
+  the man pages.
+- **Which language:** `--locale <bcp47>`, then `LC_ALL`, `LC_MESSAGES`, `LANG` in
+  POSIX order, then English. A cloud runner usually sets `C.UTF-8` or nothing, so its
+  agent reads English; a person in a French terminal reads French. `--verbose` and
+  `doctor` print the locale and where it came from.
+- **Bundles:** `internal/i18n/messages.en.go` is the full source; `messages.es.go` and
+  `messages.fr.go` are full, region-neutral bundles; `es-MX`, `fr-CA` and `fr-FR`
+  overlays are allowed and start empty. Every human message has a stable key; CI fails
+  if `es` or `fr` misses a key that `en` has.
+- **Man pages:** fang generates `passbroker.1` from the command tree, once per locale
+  from that locale's bundle: `man/passbroker.1`, `man/es/passbroker.1`,
+  `man/fr/passbroker.1`. A parity test checks each translated page has the same
+  sections, commands and flags as the English one. `man -L fr passbroker` finds it.
+- **Translation:** machine first pass, then a fluent human review before merge (French
+  by a Quebec-French reader, with the OQLF dictionary as the reference). No locale
+  ships on machine output alone.
+
+## Files the CLI owns
+
+| What | Where | Mode |
+|---|---|---|
+| Config directory | `--config-dir`, else `$PASSBROKER_CONFIG_DIR`, else `$XDG_CONFIG_HOME/passbroker`, else `~/.config/passbroker` on every OS, Windows included (`%USERPROFILE%\.config\passbroker`), the way `gh` does it | `0700` |
+| Session key | `<config>/session.key` (ES256, PEM) | `0600` |
+| Session | `<config>/session.json`: id, name, broker URL, refresh token, grants, the tool locations in use | `0600` |
+| Manifest | `<config>/written.json`: every file and config key `start`/`add` wrote, with the prior value, so `end` restores exactly | `0600` |
+| `serve` | `<config>/serve.pid`, `<config>/serve.sock` (Unix socket; a named pipe on Windows), `<config>/serve.log` | `0600` |
+| Account hint | `<config>/last-account`: the approver's account id, kept after `end`, sent as `login_hint` so the next `start` pushes to the same person's phone; `--org` or a different approver replaces it | `0600` |
+| Token files | `<config>/tokens/<provider>` (gcloud's `auth/access_token_file` points here) | `0600` |
+
+- **One directory, the `.config` convention** (answered 2026-12-09): session state
+  lives beside the rest of the CLI's files in `~/.config/passbroker`, not split into
+  XDG state and cache directories, and moves with one flag (`--config-dir`, like
+  VS Code's `--user-data-dir` or `CLAUDE_CONFIG_DIR`).
+- **Files, not the OS keychain, to start** (Q2, answered 2026-12-09): the target
+  machines are ephemeral cloud sessions with no unlocked keychain, the session key
+  and refresh token are DPoP-bound and die with the session, and one code path is
+  easier to audit. Keychain storage on macOS and Windows desktops is a later option
+  for extra security on laptops (roadmap "Later").
+- **One session per machine user** (Q3, answered 2026-12-09). No multi-session
+  support: the tools' own config (gcloud's active configuration, git's global
+  helper, the default AWS profile) is machine-wide, and separating it per session
+  needs per-shell environment variables most agent platforms can't set. A second
+  `start` names the live session. `--config-dir` is the escape hatch, not a feature.
+
+### Where the tools' config goes
+
+The CLI writes each tool's config where that tool looks by default, honoring the
+tool's own environment variable when it's set, and a flag overrides both
+(decided here). The flags work on `start` and `add`; the locations used are saved in
+`session.json`, so `serve` and `end` need no flags.
+
+| Tool | Flag | Default |
+|---|---|---|
+| gcloud | `--gcloud-config-dir` | `$CLOUDSDK_CONFIG`, else `~/.config/gcloud` (`%APPDATA%\gcloud` on Windows) |
+| AWS CLI and SDKs | `--aws-config-file` | `$AWS_CONFIG_FILE`, else `~/.aws/config` |
+| git | `--git-config` | `$GIT_CONFIG_GLOBAL`, else `~/.gitconfig` |
+| gh | `--gh-config-dir` | `$GH_CONFIG_DIR`, else `~/.config/gh` |
+| kubectl | `--kubeconfig` | the first path in `$KUBECONFIG`, else `~/.kube/config` |
+| Azure CLI | `--azure-config-dir` | `$AZURE_CONFIG_DIR`, else `~/.azure` |
+
+- **No user settings file.** Settings come from flags, `.passbroker.yaml` and env vars.
+
+### `.passbroker.yaml` (repo)
+
+```yaml
+org: acme               # optional
+providers: [gcp, github]
+grant: 2h               # optional; default 30m
+```
+
+A request, not a grant. Found in the current directory or the nearest parent
+inside the same git repo (decided here; triage reads only the cwd, but an agent's
+cwd is often a subdirectory). Unknown keys are a usage error (exit `3`). JSON Schema
+published at `schema/passbroker.schema.json`.
+
+### Environment
+
+| Variable | Use |
+|---|---|
+| `PASSBROKER_URL` | Broker base URL; default `https://api.passbroker.io` |
+| `PASSBROKER_CONFIG_DIR` | Same as `--config-dir` |
+| `PASSBROKER_CA_FILE` | Extra CA certificates to trust for the broker (the fake broker's self-signed TLS, or a corporate proxy) |
+| `PASSBROKER_ACCOUNT` | Same as `--account`: who approves; the account's username (its slug) or email. Set it in the runner's environment so fresh machines get the push |
+| `PASSBROKER_ORG` | Same as `--org`: the org's slug (a former slug still works) |
+| `NO_COLOR` | No colour |
+| `LC_ALL`, `LC_MESSAGES`, `LANG` | The language for human output and help, after `--locale` (see Language) |
+| `CLAUDE_CODE_REMOTE`, `CLAUDE_CODE_SESSION_ACCESS_TOKEN`, `GITHUB_ACTIONS`, `ACTIONS_ID_TOKEN_REQUEST_URL`, Codex/Cursor/Copilot markers | Read for detection and attestation |
+
+## `serve`
+
+Headless, started detached by `start` (and by `add` if it died), stopped by `end`,
+exits on its own when the last grant ends. Three jobs:
+
+1. **Answer** local hooks over its socket (`token`) and the metadata emulators it
+   runs on loopback when a provider uses one (GCE metadata for gcp on runners that
+   already have a metadata server, AWS container credentials, Azure managed
+   identity).
+2. **Refresh** token files and caches at the token's `renewAfter`.
+3. **Watch** the session's event stream (session-v1 operation 4) with the poll
+   fallback, and on a revoke clear the affected hooks within a second, confirm it
+   to the broker (operation 11, so the person's screen moves from Revoking to
+   Revoked), print the reason, and exit when nothing is left.
+
+Fails closed: two minutes with neither stream nor poll clears every hook until one
+comes back.
+
+## Adapters
+
+One package per delivery under `internal/adapter/`, each with `Install(grant)`,
+`Refresh(token)`, `Clear()`, and a check for an existing foreign login. Order of
+work follows the roadmap:
+
+| Adapter | Providers | Writes |
+|---|---|---|
+| `tokenfile` | gcp, fake | gcloud `auth/access_token_file` in a Passbroker-named gcloud configuration, `GOOGLE_OAUTH_ACCESS_TOKEN` hint |
+| `githelper` | github | `credential.https://github.com.helper` in the global git config, gh `hosts.yml` entry |
+| `awsprocess` | aws | a `passbroker` profile with `credential_process`, `AWS_PROFILE` hint |
+| `gcemeta` | gcp on runners with a metadata server | `GCE_METADATA_HOST` |
+| `azuremi`, `azd` | azure | managed-identity emulator, `AZD_AUTH_ENDPOINT` |
+| `databricks` | databricks | `DATABRICKS_METADATA_SERVICE_URL` |
+| `kubeexec` | kubernetes | an `exec` user in kubeconfig |
+
+Where a tool reads only env vars, the CLI can't set them in the agent's shell. It
+prints the one line to use (`export AWS_PROFILE=passbroker`) and the agent guide
+tells the agent to prefix commands with it. Writing a profile and naming it is
+preferred over env vars for that reason.
+
+## Agent guide and plugin
+
+The plugin lives in this repo, which is its own marketplace
+(`/plugin marketplace add lolay/passbroker`, `/plugin install passbroker@passbroker`):
+
+- **Skill** `skills/passbroker/SKILL.md`: the agent guide, the same text as
+  `passbroker help agents`. Status first; `start` or `add` with `--no-wait`; relay
+  the approve link (or the number, on a push) or call the connector's `approve`; `status --wait`; use what was
+  granted and say what was declined; `add` instead of working around a missing
+  grant; `extend` before a long step; on exit `5` stop asking, tell the person the
+  printed reason and link, and don't retry with another command or account; never
+  print or commit a token.
+- **Hooks** `hooks/hooks.json`: `SessionStart` (is `passbroker` installed, is a
+  session live); `PostToolUse` on Bash (spot a
+  credentials failure from gcloud, aws, az, kubectl or gh and suggest
+  `passbroker add <provider>`); `SessionEnd` (`passbroker end`).
+
+## Distribution
+
+Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx/blob/main/specs/releasing.md)):
+
+- `version.txt` holds the last release; `.changelog/` fragments; a `Release`
+  workflow (`workflow_dispatch`, `level`) bumps, tags and pushes with
+  `RELEASE_TAG_PAT`; a `Publish` workflow on the tag runs GoReleaser, then
+  `scripts/publish-formula.sh` into `lolay/homebrew-tap` (`Formula/passbroker.rb`)
+  and `scripts/publish-scoop.sh` into `lolay/scoop-bucket` (`bucket/passbroker.json`),
+  each with its own fine-grained token (`HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN`),
+  remote pushes last.
+- GoReleaser v2: darwin, linux, windows × amd64, arm64, `CGO_ENABLED=0`,
+  `-trimpath`; `tar.gz` (zip on Windows) with the binary, the man pages for every
+  locale (`man/<locale>/man1/`, installed by the Homebrew formula and the `.deb` under
+  `share/man/<locale>/man1`), `LICENSE`,
+  `README.md`; `checksums.txt`; GitHub Releases on `lolay/passbroker`.
+- Install: `brew install lolay/tap/passbroker`, `scoop bucket add lolay
+  https://github.com/lolay/scoop-bucket` then `scoop install lolay/passbroker`,
+  `go install github.com/lolay/passbroker/cmd/passbroker@latest`, or the release
+  archive.
+- First release: `checksums.txt` only. Required in the CLI's launchable bar
+  (roadmap m8, Q1): cosign signatures, SBOMs, Developer ID notarization for macOS and
+  Authenticode for Windows.
+- Also in m8: `.deb`/`.rpm` at `pkg.passbroker.io`; floating `v0`/`v0.N` tags if an
+  action needs them.
+
+## Stack
+
+Go (the `.go-version` triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
+`AreaPrinter` for the live area, go-pretty tables (`StyleLight`), `goccy/go-yaml`,
+`oapi-codegen` types for session/v1 (if session-v1 Q1 is REST), golangci-lint v2
+with gosec, `govulncheck` blocking. Layout: `cmd/passbroker`, `cmd/fakebroker`,
+`internal/{cli,config,platform,session,broker,watch,serve,adapter/*,redact,buildinfo,fakebroker}`,
+`conformance/`, `openapi/`, `skills/`, `hooks/`, `.claude-plugin/`, `man/`.
+Tests: fakes over mocks; golden files for every flow above; fake provider binaries
+on `PATH` for adapter tests; the fake broker in-process for everything that talks
+to a broker.
+
+**Makefile.** The standard core verbs (makefile.md), split only where a target
+does something the core verb can't:
+
+| Target | Does |
+|---|---|
+| `build` | `go build -o bin/ ./cmd/...`: `bin/passbroker` and `bin/fakebroker` in one compile |
+| `fake-run` | `build`, then serves the fake on `127.0.0.1:8787` with `FAKE_ARGS`, in its own `##@ Fake broker` section ([fake-broker.md](fake-broker.md)) |
+
+No per-binary build or test targets: it's one Go module, both binaries compile
+together in about the time of one, and the CLI's tests run the fake in-process.
+`fake-run` earns its place because it's a long-running server with defaults to
+remember; running the CLI is just `bin/passbroker`. A target gets added when
+something needs one binary alone and `build` won't do.
+
+## Open questions
+
+- **Q1. Signing at first release.** (a) Checksums only at first release; cosign,
+  SBOM and notarization at the launch milestone (Recommended): the solo standard
+  defers build hardening until a trigger, and a security buyer asking is that
+  trigger, which launch is. (b) Sign from the first release: a credential tool
+  that asks for trust should show it on day one, at the cost of Apple and Azure
+  signing setup now. Answered: (a), 2026-12-10: checksums at first release; cosign
+  signatures, SBOMs, Developer ID notarization and Authenticode are required in the
+  CLI's launchable bar (roadmap "The launchable bar").
+- **Q2. Keychain for laptop use.** (a) Files with `0600` everywhere for now
+  (Recommended). (b) OS keychain on macOS and Windows desktops, files on headless
+  Linux. Answered: (a) to start, 2026-12-09; (b) later as extra security for laptops,
+  which aren't the primary use.
+- **Q3. Several sessions on one machine.** (a) One per state directory, the plugin
+  sets it per Claude Code session (Recommended). (b) Sessions keyed by the current
+  git worktree automatically. Answered 2026-12-09: neither; one session per machine
+  user, with `--config-dir` to move the directory.
