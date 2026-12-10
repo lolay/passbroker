@@ -139,7 +139,7 @@ three number buttons are what make a push safe to answer from the notification o
 the Live Activity without opening the app (a wrong pick ends the ask for good, as
 `DENIED` with `endReason: NUMBER_MISMATCH`, and flags it), where a
 "confirm the code" button would be tapped without looking. On every path the approval screen leads with where the
-session runs (platform, repo, host, IP and rough location, attestation), which is
+session runs (platform, repo, IP and rough location, attestation; not the hostname, which is random on cloud runners), which is
 the defense against someone forwarding their own code to a victim.
 
 **Hinted pushes are rate-limited and quiet**, so naming someone else's account can't
