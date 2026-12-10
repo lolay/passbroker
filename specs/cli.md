@@ -35,25 +35,26 @@ reopen what they settled.
 
 ```
 passbroker status  [--wait] [--json]
-passbroker start   [provider...] [--for 30m] [--org acme] [--name brave-otter] [--no-wait] [--json]
+passbroker start   [provider...] [--for 30m] [--org acme] [--name brave-otter] [--no-wait] [--no-qr] [--json]
 passbroker add     <provider...> [--for 30m] [--no-wait] [--json]
 passbroker extend  [provider...] [--for 30m] [--no-wait] [--json]
 passbroker end     [--json]
-passbroker token   <provider>
+passbroker token   <provider> [--for-hook git|kube]
 passbroker doctor  [--json]
-passbroker try     [--json]
+passbroker try     [--no-qr] [--json]
 passbroker help    [command | agents | providers]
 passbroker completion <bash|zsh|fish|powershell>
 passbroker man
 passbroker serve                      (hidden: started by start, stopped by end)
 ```
 
-Global flags: `--account`, `--config-dir`, `--quiet`, `--no-color` (and `NO_COLOR`), `--locale`, `-h`/`--help`,
-`-v`/`--version`. Providers are positional and lower-case catalog ids (`gcp`,
+Global flags: `--account`, `--config-dir`, `--quiet`, `--verbose`, `--no-color` (and `NO_COLOR`), `--locale`, `-h`/`--help`,
+`-v`/`--version`. `start` and `add` also take the tool config flags ("Where the tools'
+config goes"). Providers are positional and lower-case catalog ids (`gcp`,
 `aws`, `azure`, `github`, `databricks`, `kubernetes`, ...). Because fang adds `help`,
 `completion` and `man`, no provider may take those names.
 
-**Removed in the notes; do not bring back:** `login`, `request`, `setup`, `wait`,
+**Removed in the design notes; do not bring back:** `login`, `request`, `setup`, `wait`,
 `revoke`, `logout`, `restore`, `shell`, `exec`, `put`, `env`, `mcp`, `tray`,
 `sessions`, `--force`, `--transport`. (`put` and `env` return with results
 locations, a later milestone.)
@@ -64,8 +65,10 @@ What this machine has and could get. With no session it makes no broker call
 (decided here): it reports platform detection, what the platform provides, and
 `no session; run passbroker start <provider>`. With a session it reads the session
 from the broker and shows every provider as `granted` (with expiry),
-`platform-provided`, `pending`, `requestable` or `not-allowed`. `--wait` blocks until
-an open ask settles, then prints the result block.
+`platform-provided`, `pending`, `requestable` or `not-allowed`; while the START ask is
+open it shows `pending` and the approve link from `session.json`, since there's no
+access token yet. `--wait` blocks until an open ask settles (through `serve` for a
+START), then prints the result block.
 
 ### `start`
 
@@ -165,7 +168,8 @@ waits. The approval screens say "Sample: grants nothing". When the person approv
 the session ends at once with no grants, and the CLI prints
 `Success! Passbroker works here. Approved by alex@example.com.` and exits `0`; no
 `serve`, no hooks, no session left to end. Denied exits `2`, unanswered `1`. With a
-live session it still runs, alongside it. The console's setup step (W4) hands agents
+live session it still runs, alongside it: its key lives in memory only and it writes
+nothing to the config directory, so the live session's key and state are untouched. The console's setup step (W4) hands agents
 a prompt that runs it.
 
 ### Help topics
@@ -210,7 +214,7 @@ Signed in as gary@example.com in acme · session brave-otter (claude, lolay/agen
 https://app.passbroker.io/acme/sessions/brave-otter
 ```
 
-Exit `0`. Ctrl-C cancels the ask (operation 7) and exits `130`. With a known
+Exit `0`. Ctrl-C cancels the ask (session-v1 operation 7, by its device code) and exits `130`. With a known
 account (push path) the right-hand text leads with `Sent to your phone: pick 42`,
 and the code lines follow. `--no-qr` drops the QR; it's never printed when stdout
 isn't a terminal.
@@ -255,7 +259,8 @@ passbroker · session brave-otter (local, ~/src/acme)
   ⠋ waiting for sign-up · expires in 4:48
 ```
 
-Then F1 from the approval on.
+Once the person starts signing up, the countdown follows the broker's `expires_in`
+(up to 15 minutes). Then F1 from the approval on.
 
 ### F4. Someone else is signed in
 
@@ -359,7 +364,7 @@ a reason (F6), so the session's terminal says why access stopped.
 - **stdout is for data, stderr is for people.** Human lines (asks, spinners, result
   blocks) go to stderr; `--json` writes one JSON document to stdout and nothing else;
   `token` writes only the token. An agent can always capture stdout safely.
-- **`--json`** on `start`, `add`, `extend`, `status`, `end`, `doctor`. Keys are
+- **`--json`** on `start`, `add`, `extend`, `status`, `end`, `doctor`, `try`. Keys are
   lowerCamel, fixed order (a golden test locks it, as triage's `TestJSON_KeyOrder`):
 
   ```json
@@ -377,7 +382,7 @@ a reason (F6), so the session's terminal says why access stopped.
   provider's entry has `"reason": "PAUSED_BY_ORG"` and its `helpUrl`.
 - **`--quiet`** drops everything but errors and the final one-line summary.
 - **Version**: `passbroker 0.3.1+abc1234 (412)`, baked by `-ldflags -X`
-  (versioning.md, ghx's `buildinfo`).
+  (ghx's `buildinfo`).
 - **Errors name the fix**: `gcp not granted; run passbroker add gcp`.
 - **Redaction**: every error and log line goes through a `redact` package (ghx's,
   copied); no token is ever printed except by `token`.
@@ -404,8 +409,8 @@ message bundles.
   overlays are allowed and start empty. Every human message has a stable key; CI fails
   if `es` or `fr` misses a key that `en` has.
 - **Man pages:** fang generates `passbroker.1` from the command tree, once per locale
-  from that locale's bundle: `man/passbroker.1`, `man/es/passbroker.1`,
-  `man/fr/passbroker.1`. A parity test checks each translated page has the same
+  from that locale's bundle: `man/man1/passbroker.1`, `man/es/man1/passbroker.1`,
+  `man/fr/man1/passbroker.1`. A parity test checks each translated page has the same
   sections, commands and flags as the English one. `man -L fr passbroker` finds it.
 - **Translation:** machine first pass, then a fluent human review before merge (French
   by a Quebec-French reader, with the OQLF dictionary as the reference). No locale
@@ -417,10 +422,10 @@ message bundles.
 |---|---|---|
 | Config directory | `--config-dir`, else `$PASSBROKER_CONFIG_DIR`, else `$XDG_CONFIG_HOME/passbroker`, else `~/.config/passbroker` on every OS, Windows included (`%USERPROFILE%\.config\passbroker`), the way `gh` does it | `0700` |
 | Session key | `<config>/session.key` (ES256, PEM) | `0600` |
-| Session | `<config>/session.json`: id, name, broker URL, refresh token, grants, the tool locations in use | `0600` |
+| Session | `<config>/session.json`: id, name, broker URL, the device code while the START ask is open, then the refresh token, grants, the tool locations in use | `0600` |
 | Manifest | `<config>/written.json`: every file and config key `start`/`add` wrote, with the prior value, so `end` restores exactly | `0600` |
 | `serve` | `<config>/serve.pid`, `<config>/serve.sock` (Unix socket; a named pipe on Windows), `<config>/serve.log` | `0600` |
-| Account hint | `<config>/last-account`: the approver's account id, kept after `end`, sent as `login_hint` so the next `start` pushes to the same person's phone; `--org` or a different approver replaces it | `0600` |
+| Account hint | `<config>/last-account`: the approver's account id, kept after `end`, sent as `login_hint` (which takes an account id as well as an email or username) so the next `start` pushes to the same person's phone; `--org` or a different approver replaces it | `0600` |
 | Token files | `<config>/tokens/<provider>` (gcloud's `auth/access_token_file` points here) | `0600` |
 
 - **One directory, the `.config` convention** (answered 2026-12-09): session state
@@ -485,14 +490,20 @@ published at `schema/passbroker.schema.json`.
 ## `serve`
 
 Headless, started detached by `start` (and by `add` if it died), stopped by `end`,
-exits on its own when the last grant ends. Three jobs:
+exits on its own when the last grant ends. Four jobs:
 
-1. **Answer** local hooks over its socket (`token`) and the metadata emulators it
+1. **Finish the start.** While the START ask is open, poll session-v1 operation 2
+   with the device code from `session.json`, write the tokens there when it settles,
+   and tell a waiting `start` or `status --wait` over the socket. So `start --no-wait`
+   can exit and `status --wait` picks the wait up; a `serve` restarted mid-ask carries
+   on from `session.json`. Ctrl-C in `start` cancels the ask (operation 7's device-code
+   path) and stops `serve` (decided here).
+2. **Answer** local hooks over its socket (`token`) and the metadata emulators it
    runs on loopback when a provider uses one (GCE metadata for gcp on runners that
    already have a metadata server, AWS container credentials, Azure managed
    identity).
-2. **Refresh** token files and caches at the token's `renewAfter`.
-3. **Watch** the session's event stream (session-v1 operation 4) with the poll
+3. **Refresh** token files and caches at the token's `renewAfter`.
+4. **Watch** the session's event stream (session-v1 operation 4) with the poll
    fallback, and on a revoke clear the affected hooks within a second, confirm it
    to the broker (operation 11, so the person's screen moves from Revoking to
    Revoked), print the reason, and exit when nothing is left.
@@ -568,7 +579,7 @@ Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx
 
 Go (the `.go-version` triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
 `AreaPrinter` for the live area, go-pretty tables (`StyleLight`), `goccy/go-yaml`,
-`oapi-codegen` types for session/v1 (if session-v1 Q1 is REST), golangci-lint v2
+`oapi-codegen` types for session/v1, golangci-lint v2
 with gosec, `govulncheck` blocking. Layout: `cmd/passbroker`, `cmd/fakebroker`,
 `internal/{cli,config,platform,session,broker,watch,serve,adapter/*,redact,buildinfo,fakebroker}`,
 `conformance/`, `openapi/`, `skills/`, `hooks/`, `.claude-plugin/`, `man/`.
@@ -576,7 +587,7 @@ Tests: fakes over mocks; golden files for every flow above; fake provider binari
 on `PATH` for adapter tests; the fake broker in-process for everything that talks
 to a broker.
 
-**Makefile.** The standard core verbs (makefile.md), split only where a target
+**Makefile.** The standard core verbs (`help`, `init`, `doctor`, `build`, `lint`, `test`, `ci`, ...), split only where a target
 does something the core verb can't:
 
 | Target | Does |

@@ -19,15 +19,15 @@ left open, it says `(decided here)`.
 ## Wire binding: REST and OpenAPI, not Connect
 
 **Plain HTTP + JSON described by OpenAPI 3.1, with server-sent events for the
-watch stream** (Q1, answered 2026-12-09). This reverses the idea's 2026-12-02
-"Connect for every client" row.
+watch stream** (Q1, answered 2026-12-09). This reverses the design notes' 2026-12-02
+"Connect for every client" decision.
 
 Why:
 
 - **The house API rules are REST-shaped.** RFC 9457 problems, the `{data, meta}`
   envelope, `Idempotency-Key` with `303` replays, strict decoding to `422`, `ETag`
   and `If-Match`, `/vN` in the path, an OpenAPI document for every public API
-  (architecture.md "API Design"). Connect meets none of them without a labeled
+  (lolay's API design rules). Connect meets none of them without a labeled
   departure on each: its errors are gRPC codes, every call is a `POST`, and there's
   no envelope.
 - **lolay's other APIs are REST** (RFC 9457, `{data, meta}`, custom verbs). One shape
@@ -37,8 +37,8 @@ Why:
   binary-protobuf payoff is nil at this size.
 - **The proxy reason for leaving gRPC holds for REST too.** It's HTTP/1.1, no
   trailers. The one stream becomes SSE (`text/event-stream`), which is plain
-  HTTP/1.1 and has the same buffering risk the idea's OQ7 already names; the
-  15-second poll fallback covers both.
+  HTTP/1.1 and has the same buffering risk as any long-lived response through an
+  agent platform's proxy; the 15-second poll fallback covers both.
 - **Two of the three key flows are already RFCs.** Starting is the OAuth device
   authorization grant (RFC 8628) and the VM-key binding is DPoP (RFC 9449). Both
   are form-encoded OAuth endpoints, which Connect would have to wrap or sit beside
@@ -60,12 +60,12 @@ If Q1 goes the other way, the operations, states and errors below stand; only
 stateDiagram-v2
     [*] --> PENDING: device authorization (start)
     PENDING --> ACTIVE: person approves (≥1 provider granted)
-    PENDING --> DENIED: person denies, or approves nothing
-    PENDING --> ENDED: a sample approved (grants nothing)
-    PENDING --> EXPIRED: ask not answered in 5 min
-    ACTIVE --> ACTIVE: add / extend approved, token minted
-    ACTIVE --> ENDED: end (CLI) or every grant lapsed
-    ACTIVE --> REVOKED: revoke from phone, console or MCP
+    PENDING --> DENIED: denied, nothing approved, refused, or wrong number
+    PENDING --> ENDED: a sample approved, or the CLI cancelled the start
+    PENDING --> EXPIRED: not answered in 5 min (15 once sign-up starts)
+    ACTIVE --> ACTIVE: add / extend approved, a grant revoked, token minted
+    ACTIVE --> ENDED: end (CLI), or the last grant's expiresAt passed
+    ACTIVE --> REVOKED: revoke from phone, console or MCP, member suspend, org pause
     DENIED --> [*]
     EXPIRED --> [*]
     ENDED --> [*]
@@ -100,8 +100,8 @@ token itself, and the CLI says so), `expiresAt`, `revokedReason`, `clearedAt` (w
 **Ask**: one pending question to the person: the first one on start, and one per
 `add` or `extend`. Fields: `id`, `kind` (`START`, `ADD`, `EXTEND`), `state`
 (`PENDING`, `APPROVED`, `DENIED`, `EXPIRED`, `CANCELLED`), `providers[]` (each
-`{provider, grantSeconds}`), `number` (two digits, `"42"`, on every pushed ask;
-empty on a START ask until a push is sent), `userCode`
+`{provider, grantSeconds}`), `number` (two digits, `"42"`, on every ADD and EXTEND ask, and on a START ask
+that carried a `login_hint` or an attestation; empty on a START ask without one), `userCode`
 (`K7QX-9P2M`), `verificationUri`, `verificationUriComplete`, `expiresAt`,
 `results[]` once settled, `endReason` and `helpUrl` when the ask ended for a reason
 the CLI must report ("Refusals", below). **The ask is a proposal**: the person can untick
@@ -152,8 +152,11 @@ exists, so the hint can't enumerate accounts.
 
 **Asks live 5 minutes** (decided 2026-12-09): the code, its link and QR, and any
 pushed number die together. One exception: once a code has been entered by someone
-signing up, that ask gets up to 15 minutes to finish sign-up and approve. A dead code
-means running `start` again.
+signing up, that ask gets up to 15 minutes to finish sign-up and approve. The CLI
+never expires an ask on its own clock: it polls until the token endpoint answers
+`expired_token`, and while a sign-up is under way `authorization_pending` carries an
+`expires_in` member with the time left, which the CLI's countdown follows (decided
+here). A dead code means running `start` again.
 
 The per-target-account limit on hinted pushes resets whenever the person approves
 one of them: approving proves they want the pushes.
@@ -200,10 +203,16 @@ RFC 8628 §6.1's guidance (decided here).
   private key never leaves the CLI's config directory). Refreshing needs a DPoP
   proof from the same key, which is "refreshable only by the holder of the VM's
   key" from the architecture, by an RFC (decided here).
-- Scope: this session only. The refresh token stops working when the session leaves
-  `ACTIVE` or its last grant ends, whichever is first.
-- Every call below except the device authorization and the catalog sends
-  `Authorization: DPoP <token>` and a `DPoP` proof header.
+- Scope: this session only. The refresh token works while the session is `ACTIVE`
+  and stops when it leaves it. A session stays `ACTIVE` until its last grant's
+  `expiresAt`, even when every grant has been revoked one by one (a provider
+  removed or paused), so the person can add a provider back to the same session;
+  it ends then, or at `end` or a session revoke (decided here). Minting still needs
+  a live grant.
+- Every call below except the device authorization, polling and the catalog sends
+  `Authorization: DPoP <token>` and a `DPoP` proof header. Until the START ask
+  settles the CLI holds only the device code, which `dpop_jkt` binds to its key;
+  `session.json` keeps it so any command can carry on (cli.md "`serve`").
 - An attested session sends the platform's token once, at start
   (`attestation` parameter, below). The grant never outlives it.
 
@@ -212,12 +221,12 @@ RFC 8628 §6.1's guidance (decided here).
 | # | Operation | Called by | Auth |
 |---|---|---|---|
 | 1 | Device authorization (start) | `start` | none, or attestation |
-| 2 | Token (poll for approval, refresh) | `start`, `serve` | device code, or DPoP refresh |
+| 2 | Token (poll for approval, refresh) | `serve` (for `start` and `status --wait`), `try` | device code, or DPoP refresh |
 | 3 | Get session | `status`, `serve` poll fallback | DPoP |
 | 4 | Watch session (SSE) | `serve` | DPoP |
 | 5 | Create ask (add, extend) | `add`, `extend` | DPoP |
 | 6 | Get ask | `add`, `extend`, `status --wait` | DPoP |
-| 7 | Cancel ask | Ctrl-C, connector Decline | DPoP |
+| 7 | Cancel ask | Ctrl-C, connector Decline | DPoP, or the device code for a START |
 | 8 | Mint provider token | `token`, `serve` | DPoP |
 | 9 | End session | `end` | DPoP |
 | 10 | Provider catalog | `doctor`, `status` | none |
@@ -249,16 +258,18 @@ Form body:
 | `session_name` | the CLI's proposal |
 | `source` | the Source object as compact JSON |
 | `organization` | org slug, if `--org` or `.passbroker.yaml` set one |
-| `login_hint` | who should approve, so the broker can push to that person's devices: a sign-in email or username (OIDC's `login_hint` semantics), untrusted. The CLI fills it from `--account`, `PASSBROKER_ACCOUNT`, or the account this config directory last approved with. With none, the person starts from the code. Rate limits above |
+| `login_hint` | who should approve, so the broker can push to that person's devices: a sign-in email, a username, or an account id (OIDC's `login_hint` semantics; the CLI sends the account id it kept from the last approval), untrusted. The CLI fills it from `--account`, `PASSBROKER_ACCOUNT`, or the account this config directory last approved with. With none, the person starts from the code. Rate limits above |
 | `local_declines` | JSON list of `{provider, reason}` the CLI already declined on this machine (another person signed in), so the approval screen shows them greyed with the reason |
-| `sample` | `true` for `passbroker try`: a sample approval that grants nothing. `providers` must be empty (`422` otherwise). The approval screens label it "Sample: grants nothing"; approving ends the session with no grants. Rate-limited like hinted pushes; kept out of the session lists and audit as a session (added 2026-12-10) |
+| `sample` | `true` for `passbroker try`: a sample approval that grants nothing. `providers` must be empty (`400` `invalid_request` otherwise). The approval screens label it "Sample: grants nothing"; approving ends the session with no grants. Rate-limited like hinted pushes; kept out of the session lists and audit as a session (added 2026-12-10) |
 | `dpop_jkt` | RFC 9449 §10 thumbprint of the VM key, so only this key can redeem the device code |
 | `attestation`, `attestation_type` | optional: a Claude Code session JWT (`claude`) or a GitHub Actions OIDC token (`github-oidc`) |
 
 Response `200` (RFC 8628 §3.2 plus extension members, which RFC 8628 allows):
 `device_code`, `user_code`, `verification_uri`, `verification_uri_complete`,
-`expires_in` (300), `interval` (5), and `number` (set when the broker will push
-the ask, empty otherwise), `session_id`, `session_name`.
+`expires_in` (300), `interval` (5), and `number` (set whenever the request carried
+a `login_hint` or an attestation, whether or not a push goes out, so the response
+can't tell whether the hinted account exists, is suspended or takes pushes; empty
+otherwise; decided here), `session_id`, `session_name`.
 The approver's `accountId` (on the token response's `session.approver`) is what the CLI keeps as the next `login_hint`. No account yet is not an error: `verification_uri_complete` lands on sign-up, which
 continues into the approval.
 
@@ -298,7 +309,7 @@ resource:
 A `: heartbeat` comment every 15 seconds. The client resumes with `Last-Event-ID`.
 If no byte arrives for 45 seconds, or the stream can't connect, `serve` falls back to
 operation 3 every 15 seconds; after 2 minutes with neither it fails closed (clears
-every hook) until one comes back (idea's watcher rule; the grace period is policy).
+every hook) until one comes back (the grace period is policy, not contract).
 
 ### 5. `POST /session/v1/session/asks`
 
@@ -323,6 +334,11 @@ call per 30 seconds instead of one per 5).
 Sets `CANCELLED`; the phone drops the prompt. A settled ask returns `200` with its
 state unchanged (a set-state transition, so no idempotency key).
 
+A START ask has no access token behind it yet, so it is cancelled by revoking its
+device code (RFC 7009): `POST /oauth/revoke` with `token=<device_code>`,
+`token_type_hint=device_code` and a `DPoP` proof by the bound key. The ask becomes
+`CANCELLED`, the session `ENDED`, and polling answers `expired_token` (decided here).
+
 ### 8. `POST /session/v1/session/grants/{provider}:mintToken`
 
 Returns a token in the provider's shape, from the person's stored connection:
@@ -338,7 +354,8 @@ Kinds: `OAUTH2_ACCESS_TOKEN` (gcp, github, entra, databricks), `AWS_CREDENTIALS`
 `renewAfter` is when `serve` should mint again (80% of the token's life). No
 `Idempotency-Key`: a second mint is a second short-lived token, which is harmless,
 and requiring one would make every hook call carry state (a labeled exemption from
-the "every POST" rule). `403` `problems/grant-not-active` once revoked or lapsed.
+the "every POST" rule). `403` `problems/grant-not-active` once revoked or lapsed, with the grant's
+`revokedReason` and, for a refusal reason, its `helpUrl`.
 
 ### 9. `POST /session/v1/session:end`
 
@@ -381,7 +398,7 @@ no `/session/v1` route returns it, and it is the `helpUrl` of an ask ended by
 | Slug | Status | CLI says |
 |---|---|---|
 | `session-over` | 403 | `session brave-otter ended; run passbroker start` |
-| `grant-not-active` | 403 | `gcp not granted; run passbroker add gcp` |
+| `grant-not-active` | 403 | `gcp not granted; run passbroker add gcp`; with `revokedReason` `PAUSED_BY_ORG`, `ORG_PAUSED` or `MEMBER_SUSPENDED`, F8's refused line instead (exit `5`) |
 | `ask-pending` | 409 | `waiting on ask 42; run passbroker status --wait` |
 | `grant-not-revoked` | 409 | internal bug (`serve` confirmed a grant still granted); report it |
 | `provider-unknown` | 422 | `no provider "gpc"; see passbroker help providers` |
@@ -409,8 +426,8 @@ OAuth endpoints answer RFC 6749 `{error, error_description}`. `429` carries
   refusal and prints the `helpUrl`.
 - `openapi/session-v1.yaml` in this repo is the source of truth; this spec explains
   it. CI runs `oasdiff breaking` against the last release tag.
-- `v1` is a draft until the commercial broker serves it to the first outside user
-  (roadmap m6). Before then a breaking change is a minor CLI release with a changelog
+- `v1` is a draft until launch brings the first outside users and `v1.0.0`
+  declares it stable (roadmap m8). Before then a breaking change is a minor CLI release with a changelog
   call-out; after, it's `v2` beside `v1`.
 - The commercial monorepo consumes the contract and the conformance suite only
   through a release tag (submodule or Go module version), never `main`.
@@ -419,7 +436,7 @@ OAuth endpoints answer RFC 6749 `{error, error_description}`. `429` carries
 
 `conformance/` (a top-level package, importable by the commercial repo, so a labeled
 exception to "everything in `internal/`") runs black-box over HTTP against a base URL.
-The person's side (approve, deny, revoke, revoke) isn't in this contract, so the suite
+The person's side (approve, deny, revoke) isn't in this contract, so the suite
 takes a `Person` interface the target supplies: the fake implements it with its
 control API, the commercial repo with a test device key against its private
 API.
@@ -444,7 +461,7 @@ pause a provider or every provider, suspend the org, each with its undo).
   Answered: (a), 2026-12-09.
 - **Q2. Device grant + DPoP as the start and key-binding mechanism.** (a) Yes
   (Recommended): two RFCs, off-the-shelf in Go (Zitadel's `oidc`, or Fosite), and
-  the idea already names RFC 8628. (b) A custom `CreateSession` call with a signed
+  the design notes already name RFC 8628. (b) A custom `CreateSession` call with a signed
   challenge: simpler to read, nothing to reuse.
   Answered: (a), 2026-12-09. Revised the same day: the code (typed, scanned or a
   universal link) is the main path; a push to a person named in advance
@@ -455,5 +472,5 @@ pause a provider or every provider, suspend the org, each with its undo).
 `passbroker.session.v1.SessionService` with `StartSession` (1), `PollSession` (2),
 `RefreshCredential` (2), `GetSession` (3), `WatchSession` (4, server stream),
 `CreateAsk` (5), `GetAsk` (6), `CancelAsk` (7), `MintToken` (8), `EndSession` (9),
-`ListProviders` (10, `NO_SIDE_EFFECTS`, `GET`-eligible). Same messages and enums;
+`ListProviders` (10, `NO_SIDE_EFFECTS`, `GET`-eligible), `ConfirmCleared` (11). Same messages and enums;
 errors become Connect codes with the slug in an `ErrorInfo` detail.

@@ -55,8 +55,8 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
 
    | Route | Does |
    |---|---|
-   | `POST /_fake/asks/{userCode}:approve` | body `{number?, providers?, grantSeconds?, added?, account?}`; `account` plays the person the session binds to; on a pushed ask a wrong `number` denies as the real one would |
-   | `POST /_fake/asks/{userCode}:deny` | settles `DENIED` |
+   | `POST /_fake/asks/{ask}:approve` | `{ask}` is the ask id (from `/_fake/state`) or, for a START, its user code; body `{number?, providers?, grantSeconds?, added?, account?}`; `account` plays the person the session binds to; on a pushed ask a wrong `number` denies as the real one would |
+   | `POST /_fake/asks/{ask}:deny` | settles `DENIED` |
    | `POST /_fake/sessions/{name}:revoke` | `REVOKED`, sends the `revoked` event |
    | `POST /_fake/sessions/{name}/grants/{provider}:revoke` | `REVOKED`, sends a `grant` event |
    | `POST /_fake/refusals` | body `{reason, organization?, account?, provider?}`: refuse from now on as session-v1.md "Refusals" says (`ORG_SUSPENDED`, `ORG_PAUSED`, `MEMBER_SUSPENDED`, or `PAUSED_BY_ORG` with a `provider`); a pause or member suspend also revokes what it covers, with the reason |
@@ -70,7 +70,7 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
    |---|---|
    | `manual` (default) | waits for the page or the control API |
    | `approve-after=3s` | approves every ask as asked, after the delay |
-   | `partial` | approves the first provider, declines the rest `REMOVED_BY_PERSON`, adds `az` |
+   | `partial` | approves the first provider, declines the rest `REMOVED_BY_PERSON`, adds `azure` |
    | `deny` | denies every ask |
    | `expire` | never answers; asks expire at `expires_in` (shorten with `--ask-ttl 20s`) |
    | `slow-down` | answers the first two polls `slow_down` |
@@ -79,7 +79,7 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
    | `revoke-after=60s` | revokes each session a minute after approval |
    | `no-account` | `verification_uri_complete` lands on a fake sign-up step first |
    | `refuse=ORG_SUSPENDED` | every org refuses with that reason (also `ORG_PAUSED`, `MEMBER_SUSPENDED`): starts end at binding, operation 5 fails up front |
-   | `pause=github` | that provider is paused: a mixed ask declines it `PAUSED_BY_ORG`, an ask for it alone fails `provider-paused` |
+   | `pause=github` | that provider is paused: a mixed ask declines it `PAUSED_BY_ORG`; an `ADD` or `EXTEND` for it alone fails `provider-paused` up front, a `START` for it alone ends `DENIED` with it `PAUSED_BY_ORG` once it binds |
    | (any) | a `sample=true` start is approved, denied or expired like any other, and approving it ends it with no grants |
 
 ## Fake providers and tokens

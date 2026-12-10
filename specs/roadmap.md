@@ -4,7 +4,7 @@ Status: draft, 2026-12-10; the launchable bar added 2026-12-10. Next: the Owner'
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
-implementation plan (`personal-plan`, tiered steps, PRs) cut from the milestone
+implementation plan (tiered steps, PRs) cut from the milestone
 below, and the specs it builds on are approved first.
 
 The hosted broker is built in a private repo. This file names only what this repo
@@ -58,7 +58,7 @@ released conformance suite doesn't test.
 
 ## Running it unattended
 
-When a milestone is next, `personal-plan` turns it into a run file here and one
+When a milestone is next, its plan becomes a run file here and one
 root session orchestrates it. This repo's root never talks to the hosted broker's:
 a step that needs a handoff names it (`Needs: H3`), the root parks only that step,
 and the root checks the handoff itself: H3 by running `conformance/` against
@@ -103,9 +103,9 @@ the whole release path before there's anything worth releasing.
 
 `go.mod` (`github.com/lolay/passbroker`), `.go-version`, `cmd/passbroker/main.go`
 as the composition root, `internal/{cli,buildinfo}`, `LICENSE` (Apache-2.0),
-`README.md` (one screen, install lines), `AGENTS.md` with a `## Docs` map, `CLAUDE.md`
-(`@AGENTS.md`), `SECURITY.md`, `CONTRIBUTING.md`, `.gitignore` (`.scratch/`,
-`.triage/`, `dist/`). Squash-merge baseline (`personal-repo-baseline`). Check:
+`README.md` (one screen, install lines), `AGENTS.md` and `CLAUDE.md` (in place since
+m1; s1 checks the `## Docs` map), `SECURITY.md`, `CONTRIBUTING.md`, `.gitignore` (`.scratch/`,
+`.triage/`, `dist/`). Squash-merge only. Check:
 `go build ./...`.
 
 #### ⬜ s2 - Makefile, doctor and CI
@@ -181,7 +181,7 @@ attestation is m7). Check: unit tests against the in-process fake.
 
 `start` and `status` with the live area, non-terminal output, `--no-wait`,
 `--wait`, `--json`, the exit ladder (with `5` for a refusal), `.passbroker.yaml`, org
-resolution. Check: golden tests for F1, F2, F3, F7, F8 and every exit code, each
+resolution, and `internal/i18n` with the English bundle and `--locale`. Check: golden tests for F1, F2, F3, F7, F8 and every exit code, each
 against a fake scenario (`refuse=` and `pause=` for F8).
 
 #### ⬜ s3 - serve and the watcher
@@ -216,19 +216,19 @@ real before the hosted broker exists. Tag `v0.4.0` is H4. Runs in parallel with 
 The Claude Code plugin (`.claude-plugin/`, the skill, `SessionStart`,
 `PostToolUse`, `SessionEnd` hooks), `passbroker help agents` and
 `help providers`, man pages `passbroker(1)`, `passbroker.yaml(5)`,
-`passbroker-providers(7)`. Check: in a Claude Code session against the fake, an
+`passbroker-providers(7)`, and the man-page parity test. Check: in a Claude Code session against the fake, an
 agent asked to "list my buckets" runs `status`, `start --no-wait`, relays the
 link, `status --wait`, and `end` runs when the session ends.
 
 ### ⬜ m7 - Real broker, GCP end to end
 
 Needs H3. Default `PASSBROKER_URL` becomes the hosted broker; attestation (Claude
-Code session JWT, GitHub Actions OIDC); the idea's cheapest test run for real on a
+Code session JWT, GitHub Actions OIDC); the cheapest end-to-end test, for real, on a
 `lolay/agent-images` session: connect GCP, `gcloud storage ls`, the person named in
 Cloud Audit Logs, a revocation from the console clearing the token file; then the Cloud
 Run GPU runner with `start gcp --for 2h` and a 2 GB `gcloud storage cp` across a
 token refresh. Also proves the event stream or its poll fallback through Claude
-Code on the web and Codex cloud (the idea's OQ7). Tag `v0.5.0`. Ends when the
+Code on the web and Codex cloud, whose proxies may buffer it. Tag `v0.5.0`. Ends when the
 Owner switches their own sessions to it: H5, dogfooding.
 
 ### ⬜ m8 - Launch
@@ -242,8 +242,8 @@ changes become `v2` from here).
 
 Spanish and French ([cli.md](cli.md) "Language"): the `es` and `fr` bundles and man
 pages, reviewed, in the release that lines up with the hosted service opening to everyone,
-which may come after `v1.0.0`. The bundles, `--locale` and the parity tests are built
-in m4 with English alone.
+which may come after `v1.0.0`. The bundles and `--locale` are built in m4 (s2) and the
+man-page parity test in m6, with English alone.
 
 ### Later
 
