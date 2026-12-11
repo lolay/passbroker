@@ -1,0 +1,139 @@
+# Fake broker
+
+Status: draft, 2026-12-10; refusals added 2026-12-10. Owner: needed, review.
+
+A broker that speaks [session/v1](session-v1.md) from memory, so the CLI can be
+built, tested and demoed without the commercial service, a Passbroker account, a
+phone or any cloud. It is also the reference implementation the conformance suite
+is first proven against.
+
+## What it is
+
+- **A package**, `internal/fakebroker`: `fakebroker.New(opts) *Broker` returns an
+  `http.Handler` with every session/v1 route, plus a control API for the person's
+  side. The CLI's tests start it in-process with `httptest.NewServer`, so they need
+  no ports, no network and no build step.
+- **A binary**, `cmd/fakebroker`, for hand testing, demos and other people's
+  CI. `make build` builds it with the CLI, and `make fake-run` builds, then
+  serves on `127.0.0.1:8787` ([cli.md](cli.md) "Makefile") and prints
+  the line to export, `set -x PASSBROKER_URL http://127.0.0.1:8787`.
+  `FAKE_ARGS` passes flags through (`make fake-run FAKE_ARGS="--listen
+  0.0.0.0:8787 --tls"`). Each GitHub Release carries it as
+  its own archive (`fakebroker_<version>_<os>_<arch>`), so CI and self-hosted
+  broker authors don't need Go; the Homebrew formula and Scoop manifest install
+  only `passbroker` (Q1, answered 2026-12-09).
+- **Reachable from a VM.** `--listen 0.0.0.0:8787 --tls` serves HTTPS with a
+  self-signed certificate it writes to `<dir>/fake-ca.pem`, naming `localhost`, every
+  address the host listens on and any `--tls-name` given; the CLI in the VM trusts
+  it through `PASSBROKER_CA_FILE`. That's how a Tart VM (or any runner) on the same
+  host reaches a fake running on the host, since the CLI accepts plain `http` only
+  on loopback. A tunnel that makes the fake loopback inside the VM (`ssh -R
+  8787:127.0.0.1:8787`) works too, with no certificate.
+- **No insecure switch in the CLI.** The overrides a fake needs (an approve page
+  with no passkey, attestation taken as given, a control API) live in `fakebroker`,
+  never as a flag in `passbroker`. The CLI's only knob is which CA to trust: a
+  shipped client that can be talked into plain HTTP on a network would carry
+  DPoP-bound session tokens and real credentials in the clear.
+- **Not in the shipped `passbroker` binary.** A security tool shouldn't carry a fake
+  approver; no hidden `dev` subcommand.
+
+Same seams as the real broker (constructor injection, a `Clock`, a `Store`
+interface with a map implementation, an ID source), so tests can freeze time, step
+it past a grant's end, and get stable ids in golden output.
+
+## Playing the person
+
+The fake never approves on its own unless told to. Three ways to answer an ask:
+
+1. **The approve page.** `http://127.0.0.1:8787/approve` is a one-page HTML form
+   that copies the real web approve flow at its plainest: enter the code (or follow
+   `verification_uri_complete`), see the session's name, source and providers, tick
+   or untick providers, pick the grant, Approve or Deny. No passkey; a banner says `fake broker: no real approval`. This is how
+   to see the whole flow from a terminal and a browser before the console exists.
+2. **The control API**, for tests and scripts (loopback only, under `/_fake/`, never
+   part of the contract):
+
+   | Route | Does |
+   |---|---|
+   | `POST /_fake/asks/{ask}:approve` | `{ask}` is the ask id (from `/_fake/state`) or, for a START, its user code; body `{number?, providers?, grantSeconds?, added?, account?}`; `account` plays the person the session binds to; on a pushed ask a wrong `number` denies as the real one would |
+   | `POST /_fake/asks/{ask}:deny` | settles `DENIED` |
+   | `POST /_fake/sessions/{name}:revoke` | `REVOKED`, sends the `revoked` event |
+   | `POST /_fake/sessions/{name}/grants/{provider}:revoke` | `REVOKED`, sends a `grant` event |
+   | `POST /_fake/refusals` | body `{reason, organization?, account?, provider?}`: refuse from now on as session-v1.md "Refusals" says (`ORG_SUSPENDED`, `ORG_PAUSED`, `MEMBER_SUSPENDED`, or `PAUSED_BY_ORG` with a `provider`); a pause or member suspend also revokes what it covers, with the reason |
+   | `DELETE /_fake/refusals` | lifts every refusal (unsuspend, resume) |
+   | `POST /_fake/clock:advance` | body `{seconds}`; only with `--fake-clock` |
+   | `GET /_fake/state` | every session, ask and grant as JSON, for assertions |
+
+3. **Scenarios**, flags on the binary and options on the package:
+
+   | `--scenario` | Behavior |
+   |---|---|
+   | `manual` (default) | waits for the page or the control API |
+   | `approve-after=3s` | approves every ask as asked, after the delay |
+   | `partial` | approves the first provider, declines the rest `REMOVED_BY_PERSON`, adds `azure` |
+   | `deny` | denies every ask |
+   | `expire` | never answers; asks expire at `expires_in` (shorten with `--ask-ttl 20s`) |
+   | `slow-down` | answers the first two polls `slow_down` |
+   | `no-stream` | the events route hangs with no bytes, to force the poll fallback |
+   | `drop-stream=30s` | cuts every stream after 30s |
+   | `revoke-after=60s` | revokes each session a minute after approval |
+   | `no-account` | `verification_uri_complete` lands on a fake sign-up step first |
+   | `refuse=ORG_SUSPENDED` | every org refuses with that reason (also `ORG_PAUSED`, `MEMBER_SUSPENDED`): starts end at binding, operation 5 fails up front |
+   | `pause=github` | that provider is paused: a mixed ask declines it `PAUSED_BY_ORG`; an `ADD` or `EXTEND` for it alone fails `provider-paused` up front, a `START` for it alone ends `DENIED` with it `PAUSED_BY_ORG` once it binds |
+   | (any) | a `sample=true` start is approved, denied or expired like any other, and approving it ends it with no grants |
+
+## Fake providers and tokens
+
+- Every provider in the catalog is "connected" for the fake person unless
+  `--not-connected databricks` or `--not-allowed aws` says otherwise.
+- `mintToken` returns syntactically right, useless values that are easy to spot in
+  logs: `ya29.FAKE-<session>-<n>` for Google, `ASIAFAKE...` for AWS,
+  `gho_FAKE...` for GitHub. Lifetimes are short (`--token-ttl 2m` default) so
+  `serve`'s refresh runs within a demo.
+- The `fake` provider (`passbroker start fake`) delivers through a token file at a
+  path the test picks, so the adapter pipeline can be tested end to end with no
+  provider CLI installed.
+
+## Real tokens for chosen providers
+
+By default every token is fake. For a real end-to-end run before the hosted broker
+exists, the fake can mint **real** tokens for the providers named, from credentials
+already on the machine it runs on (decided here):
+
+| `--provider-source` | Mints with |
+|---|---|
+| `gcp=gcloud:<account>` | `gcloud auth print-access-token --account <account>` |
+| `github=gh:<host>` | `gh auth token --hostname <host>` |
+| `aws=profile:<name>` | `aws configure export-credentials --profile <name> --format process` |
+| `<provider>=file:<path>` | a token file someone else keeps fresh |
+
+The typical run: the fake on a Mac with `--tls --provider-source
+gcp=gcloud:you@example.com`, a Tart VM running a self-hosted Claude Code runner with
+the CLI pointed at it, an approval on the fake's `/approve` page, then `gcloud storage
+ls` in the VM acting as you, a revocation from the control API clearing the VM's token file.
+Everything except the hosted broker and the phone is real.
+
+Guard rails: real sources need `--tls` or a loopback listener, refuse to start
+without `--i-know-this-mints-real-tokens` (decided here; a fake that hands out real
+credentials should never start by accident), and log every mint with the provider and
+session. The fake never stores the host's credentials; it shells out per mint.
+
+## What it must get right
+
+The fake is only worth having if the CLI can't tell it from the real broker on any
+path the CLI takes. So: it passes the same `conformance/` suite the commercial
+broker runs (DPoP binding, device-code errors, one open ask, `304` polling, SSE
+snapshot and heartbeat, problem types); it validates requests strictly; and a
+behavior the real broker adds later lands in the conformance suite first, then the
+fake, then the commercial repo picks up the release.
+
+What it doesn't do: real OAuth to providers, real passkeys, persistence across
+restarts (`--state file.json` is a later nicety, not planned), attestation
+verification beyond "present and well-formed" (`--reject-attestation` makes it
+fail, to test the CLI's message).
+
+## Open questions
+
+- **Q1. Ship `fakebroker` in releases?** (a) No, `go install` only.
+  (b) Yes, as a separate archive, for CI and self-hosted broker authors on machines
+  without Go. Answered: (b), 2026-12-09.
