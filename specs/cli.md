@@ -206,7 +206,7 @@ After the person approves (here with GitHub removed and Azure added), the live a
 is replaced by the result block:
 
 ```text
-Signed in as gary@example.com in acme · session brave-otter (claude, lolay/agent-images)
+Signed in as alex@example.com in acme · session brave-otter (claude, lolay/agent-images)
   ✓ granted     gcp      until 14:32
   + added       azure    until 14:32 · added by you in the app
   ⊘ declined    github   removed by you
@@ -234,7 +234,7 @@ connector's `approve` tool), then:
 ```text
 $ passbroker status --wait
 waiting for approval…
-Signed in as gary@example.com in acme · session brave-otter (claude, lolay/agent-images)
+Signed in as alex@example.com in acme · session brave-otter (claude, lolay/agent-images)
   ✓ granted     gcp      until 14:32
 1 granted
 ```
@@ -299,7 +299,7 @@ and the log), clears every hook within a second of the event and confirms that t
 the broker, which turns the person's Revoking into Revoked:
 
 ```text
-✗ access revoked by gary@example.com from the Passbroker app · gcp, aws cleared
+✗ access revoked by alex@example.com from the Passbroker app · gcp, aws cleared
 ```
 
 The next `gcloud` call fails with the tool's own "no credentials" error; the
@@ -412,9 +412,8 @@ message bundles.
   from that locale's bundle: `man/man1/passbroker.1`, `man/es/man1/passbroker.1`,
   `man/fr/man1/passbroker.1`. A parity test checks each translated page has the same
   sections, commands and flags as the English one. `man -L fr passbroker` finds it.
-- **Translation:** machine first pass, then a fluent human review before merge (French
-  by a Quebec-French reader, with the OQLF dictionary as the reference). No locale
-  ships on machine output alone.
+- **Translation:** machine first pass, then a fluent human review before merge. No
+  locale ships on machine output alone.
 
 ## Files the CLI owns
 

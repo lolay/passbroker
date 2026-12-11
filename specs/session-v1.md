@@ -4,7 +4,7 @@ Status: draft, 2026-12-10; refusal reasons added 2026-12-10. Owner: needed, revi
 
 The one contract the open CLI speaks to a broker: start a session, wait for the
 person's answer, mint provider tokens inside the grant, ask for more, end. The
-hosted broker in `lolay/passbroker-commercial`, the fake broker in this repo
+private hosted broker, the fake broker in this repo
 ([fake-broker.md](fake-broker.md)) and any self-hosted broker implement it, and
 the conformance suite in this repo proves each one does.
 
@@ -82,7 +82,7 @@ email, displayName}`, set once approved), `source` (below), `attested` (bool),
 
 **Source**: what the CLI detected: `platform` (`CLAUDE`, `CODEX`, `CURSOR`,
 `COPILOT`, `GITHUB_ACTIONS`, `LOCAL`, `OTHER`), `repository` (`lolay/agent-images`
-or empty), `ref` (the checked-out branch or tag, `claude/eager-goldberg-o9v4g1`, or
+or empty), `ref` (the checked-out branch or tag, `claude/fix-login`, or
 empty when detached), `commit` (the full `HEAD` SHA, or empty), `host` (hostname),
 `os`, `arch`, `cliVersion`. All of these are what the machine reports; an approval
 screen marks them so, except where the attestation proves them (a GitHub Actions
