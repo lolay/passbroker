@@ -1,6 +1,7 @@
 # Fake broker
 
-Status: draft, 2026-12-10; refusals added 2026-12-10. Owner: needed, review.
+Status: approved 2026-12-21 (the Owner's review). Owner: not needed. Nothing is built
+yet: the fake arrives in roadmap m3.
 
 A broker that speaks [session/v1](session-v1.md) from memory, so the CLI can be
 built, tested and demoed without the commercial service, a Passbroker account, a
@@ -48,7 +49,7 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
 1. **The approve page.** `http://127.0.0.1:8787/approve` is a one-page HTML form
    that copies the real web approve flow at its plainest: enter the code (or follow
    `verification_uri_complete`), see the session's name, source and providers, tick
-   or untick providers, pick the grant, Approve or Deny. No passkey; a banner says `fake broker: no real approval`. This is how
+   or untick providers, pick the grant (no more than the session's maximum), Approve or Deny. No passkey; a banner says `fake broker: no real approval`. This is how
    to see the whole flow from a terminal and a browser before the console exists.
 2. **The control API**, for tests and scripts (loopback only, under `/_fake/`, never
    part of the contract):
@@ -61,6 +62,8 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
    | `POST /_fake/sessions/{name}/grants/{provider}:revoke` | `REVOKED`, sends a `grant` event |
    | `POST /_fake/refusals` | body `{reason, organization?, account?, provider?}`: refuse from now on as session-v1.md "Refusals" says (`ORG_SUSPENDED`, `ORG_PAUSED`, `MEMBER_SUSPENDED`, or `PAUSED_BY_ORG` with a `provider`); a pause or member suspend also revokes what it covers, with the reason |
    | `DELETE /_fake/refusals` | lifts every refusal (unsuspend, resume) |
+   | `POST /_fake/mint-failures` | body `{provider}`: every mint for that provider fails `provider-refused`, as a provider's own session length ending would |
+   | `DELETE /_fake/mint-failures` | lets every provider mint again |
    | `POST /_fake/clock:advance` | body `{seconds}`; only with `--fake-clock` |
    | `GET /_fake/state` | every session, ask and grant as JSON, for assertions |
 
@@ -79,6 +82,7 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
    | `revoke-after=60s` | revokes each session a minute after approval |
    | `no-account` | `verification_uri_complete` lands on a fake sign-up step first |
    | `refuse=ORG_SUSPENDED` | every org refuses with that reason (also `ORG_PAUSED`, `MEMBER_SUSPENDED`): starts end at binding, operation 5 fails up front |
+   | `fail-mint=gcp` | grants it as usual, then every mint for it fails `provider-refused` with a made-up provider error, as a provider's own session length ending would |
    | `pause=github` | that provider is paused: a mixed ask declines it `PAUSED_BY_ORG`; an `ADD` or `EXTEND` for it alone fails `provider-paused` up front, a `START` for it alone ends `DENIED` with it `PAUSED_BY_ORG` once it binds |
    | (any) | a `sample=true` start is approved, denied or expired like any other, and approving it ends it with no grants |
 
@@ -90,6 +94,11 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
   logs: `ya29.FAKE-<session>-<n>` for Google, `ASIAFAKE...` for AWS,
   `gho_FAKE...` for GitHub. Lifetimes are short (`--token-ttl 2m` default) so
   `serve`'s refresh runs within a demo.
+- Grant length follows [session-v1.md](session-v1.md) "Grant length": 30 minutes
+  by default, at most 36 hours (`maxGrantSeconds` 129600), 1 hour for a session
+  whose source platform is `LOCAL`, and `grant-too-long` past it. `--max-grant 12h`
+  sets a lower maximum for every session, to play an Enterprise policy; nothing
+  raises it past 36 hours. Tests step past a 36-hour grant with the fake clock.
 - The `fake` provider (`passbroker start fake`) delivers through a token file at a
   path the test picks, so the adapter pipeline can be tested end to end with no
   provider CLI installed.
@@ -98,7 +107,7 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
 
 By default every token is fake. For a real end-to-end run before the hosted broker
 exists, the fake can mint **real** tokens for the providers named, from credentials
-already on the machine it runs on (decided here):
+already on the machine it runs on (decided 2026-12-21):
 
 | `--provider-source` | Mints with |
 |---|---|
@@ -114,7 +123,7 @@ ls` in the VM acting as you, a revocation from the control API clearing the VM's
 Everything except the hosted broker and the phone is real.
 
 Guard rails: real sources need `--tls` or a loopback listener, refuse to start
-without `--i-know-this-mints-real-tokens` (decided here; a fake that hands out real
+without `--i-know-this-mints-real-tokens` (decided 2026-12-21; a fake that hands out real
 credentials should never start by accident), and log every mint with the provider and
 session. The fake never stores the host's credentials; it shells out per mint.
 

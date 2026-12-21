@@ -1,6 +1,7 @@
 # passbroker CLI
 
-Status: draft, 2026-12-10; Q1 answered and refusals (F8, exit `5`) added 2026-12-10. Owner: needed, review.
+Status: approved 2026-12-21 (the Owner's review). Owner: not needed. Nothing is built
+yet: the commands arrive from roadmap m2.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the
 person's identity at each provider for a short, approved, revocable grant. It speaks
@@ -8,9 +9,10 @@ person's identity at each provider for a short, approved, revocable grant. It sp
 stands in for the broker while the commercial service is built.
 
 This spec is the product's CLI design notes (their decisions through 2026-12-09)
-turned into a build contract. It
-decides what the notes left open and marks those `(decided here)`. It doesn't
-reopen what they settled.
+turned into a build contract. It decided what the notes left open and gives the
+date: the Owner approved those with this spec on 2026-12-21, and confirmed the
+contract calls it shares with session/v1 on 2026-12-16. It doesn't reopen what the
+notes settled.
 
 ## Principles
 
@@ -54,6 +56,29 @@ config goes"). Providers are positional and lower-case catalog ids (`gcp`,
 `aws`, `azure`, `github`, `databricks`, `kubernetes`, ...). Because fang adds `help`,
 `completion` and `man`, no provider may take those names.
 
+**`--for`** sets the grant: how long the session can keep getting fresh tokens, not
+the life of any one token (`serve` renews those inside it). It takes a Go duration
+(`30m`, `2h`, `36h`). The default is 30 minutes, or `grant:` in `.passbroker.yaml`.
+A grant can be up to 36 hours on Free and Pro, so one long unattended run asks once,
+up front: `passbroker start gcp --for 36h`. Past that it takes an `extend`. On
+Enterprise the organization's policy sets the maximum, and a `local` session (no
+agent platform detected, source platform `LOCAL`) stays capped at 1 hour whatever
+the tier ([session-v1.md](session-v1.md) "Grant length",
+decided 2026-12-21). More than 36 hours is a usage error before any call (exit
+`3`); more than the session's own maximum gets `grant-too-long`, which names it
+(exit `3`). Before the session binds, the CLI can't know the organization's
+maximum: the approval offers no more than it, and the result block's `until` says
+what was granted. The person can shorten a grant in the approval.
+
+A provider's own session length can end access sooner, whatever the grant says:
+Google Cloud session control (at most 24 hours, unless the Workspace admin exempts
+Passbroker) and IAM Identity Center's session duration (8 hours by default) both
+do. The CLI reports that as the provider's error, not a Passbroker one: `token`
+and `serve` print `gcp: Google refused a new token: <the provider's error>` with the
+provider's setting to check (`passbroker help providers` names it), and `token`
+exits `1`. `help agents` tells an agent planning a run past 8 hours to check these
+first.
+
 **Removed in the design notes; do not bring back:** `login`, `request`, `setup`, `wait`,
 `revoke`, `logout`, `restore`, `shell`, `exec`, `put`, `env`, `mcp`, `tray`,
 `sessions`, `--force`, `--transport`. (`put` and `env` return with results
@@ -62,7 +87,7 @@ locations, a later milestone.)
 ### `status`
 
 What this machine has and could get. With no session it makes no broker call
-(decided here): it reports platform detection, what the platform provides, and
+(decided 2026-12-21): it reports platform detection, what the platform provides, and
 `no session; run passbroker start <provider>`. With a session it reads the session
 from the broker and shows every provider as `granted` (with expiry),
 `platform-provided`, `pending`, `requestable` or `not-allowed`; while the START ask is
@@ -118,7 +143,8 @@ no session: `no session; run passbroker start aws`.
 ### `extend`
 
 Asks to extend every grant, or the named ones, by `--for` from now: a push to the
-person's phone, approved like `add`. The phone also offers Extend on its own, 5 minutes before a
+person's phone, approved like `add`, up to the same maximum as `--for` on `start`
+(each extend counts from now). The phone also offers Extend on its own, 5 minutes before a
 grant ends (an hour before, for grants over 4 hours); that path needs no CLI call.
 
 ### `end`
@@ -138,7 +164,7 @@ It reads `serve`'s cache over the local socket and only calls the broker on a mi
 Formats: `gcp`, `github`, `azure`, `databricks` print the bare access token; `aws`
 prints the `credential_process` JSON (`Version: 1`); `kubernetes` prints an
 `ExecCredential`. `--for-hook git` and `--for-hook kube` select the helper
-protocols (decided here; the adapters write these flags into the tools' config).
+protocols (decided 2026-12-21; the adapters write these flags into the tools' config).
 
 ### `doctor`
 
@@ -176,7 +202,8 @@ a prompt that runs it.
 
 `passbroker help agents` prints the agent guide (the same text as the plugin's
 skill). `passbroker help providers` prints the catalog with each provider's
-delivery and what it writes. Both are cobra help topics, not commands.
+delivery, what it writes, and any setting of the provider's that can end a grant
+sooner (Google Cloud session control, IAM Identity Center's session duration). Both are cobra help topics, not commands.
 
 ## Flows (the terminal "screens")
 
@@ -316,7 +343,7 @@ session brave-otter (claude, lolay/agent-images) in acme · ends 14:32
   ⊘ not-allowed        databricks   not allowed in acme
 ```
 
-`·` joins the marks table as `requestable` (grey) (decided here).
+`·` joins the marks table as `requestable` (grey) (decided 2026-12-21).
 
 ### F8. Refused
 
@@ -350,9 +377,9 @@ a reason (F6), so the session's terminal says why access stopped.
 | Code | Meaning | Commands |
 |---|---|---|
 | `0` | At least one provider granted or already provided; a sample approved (`try`); or the command did its job | all |
-| `1` | No answer: ask expired, broker unreachable, session invalid | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
+| `1` | No answer: ask expired, broker unreachable, session invalid, or (for `token`) the provider refused a new token | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
 | `2` | The ask settled but nothing was granted (for `try`: denied) | `start`, `try`, `add`, `extend`, `status --wait` |
-| `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml` (decided here, matching triage) | all |
+| `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml`, a grant past the maximum (decided 2026-12-21, matching triage) | all |
 | `4` | `doctor` found a failure (`[✗]`); warnings alone exit `0` | `doctor` |
 | `5` | Refused: the broker won't accept asks for this reason (an organization or member refusal, or every provider asked for paused; F8). Retrying won't help; tell the person (decided 2026-12-10) | `start`, `try`, `add`, `extend`, `status --wait` |
 | `130` | Interrupted | all |
@@ -381,6 +408,9 @@ a reason (F6), so the session's terminal says why access stopped.
   or mismatched ask adds `"endReason"` and `"helpUrl"` to `ask`, and a paused
   provider's entry has `"reason": "PAUSED_BY_ORG"` and its `helpUrl`.
 - **`--quiet`** drops everything but errors and the final one-line summary.
+- **`--verbose`** adds debug lines on stderr: the broker URL, each call's
+  `Passbroker-Request-Id`, the platform detected, and the locale and where it came
+  from (Language). Never a token; it goes through `redact` like every other line.
 - **Version**: `passbroker 0.3.1+abc1234 (412)`, baked by `-ldflags -X`
   (ghx's `buildinfo`).
 - **Errors name the fix**: `gcp not granted; run passbroker add gcp`.
@@ -446,7 +476,7 @@ message bundles.
 
 The CLI writes each tool's config where that tool looks by default, honoring the
 tool's own environment variable when it's set, and a flag overrides both
-(decided here). The flags work on `start` and `add`; the locations used are saved in
+(decided 2026-12-21). The flags work on `start` and `add`; the locations used are saved in
 `session.json`, so `serve` and `end` need no flags.
 
 | Tool | Flag | Default |
@@ -465,11 +495,11 @@ tool's own environment variable when it's set, and a flag overrides both
 ```yaml
 org: acme               # optional
 providers: [gcp, github]
-grant: 2h               # optional; default 30m
+grant: 2h               # optional; default 30m, up to the maximum (`--for`)
 ```
 
 A request, not a grant. Found in the current directory or the nearest parent
-inside the same git repo (decided here; triage reads only the cwd, but an agent's
+inside the same git repo (decided 2026-12-21; triage reads only the cwd, but an agent's
 cwd is often a subdirectory). Unknown keys are a usage error (exit `3`). JSON Schema
 published at `schema/passbroker.schema.json`.
 
@@ -496,7 +526,7 @@ exits on its own when the last grant ends. Four jobs:
    and tell a waiting `start` or `status --wait` over the socket. So `start --no-wait`
    can exit and `status --wait` picks the wait up; a `serve` restarted mid-ask carries
    on from `session.json`. Ctrl-C in `start` cancels the ask (operation 7's device-code
-   path) and stops `serve` (decided here).
+   path) and stops `serve` (decided 2026-12-16, session-v1 Q3).
 2. **Answer** local hooks over its socket (`token`) and the metadata emulators it
    runs on loopback when a provider uses one (GCE metadata for gcp on runners that
    already have a metadata server, AWS container credentials, Azure managed
@@ -540,8 +570,9 @@ The plugin lives in this repo, which is its own marketplace
   `passbroker help agents`. Status first; `start` or `add` with `--no-wait`; relay
   the approve link (or the number, on a push) or call the connector's `approve`; `status --wait`; use what was
   granted and say what was declined; `add` instead of working around a missing
-  grant; `extend` before a long step; on exit `5` stop asking, tell the person the
-  printed reason and link, and don't retry with another command or account; never
+  grant; for a long unattended run, ask for the whole length up front with `--for`
+  (up to 36 hours), then `extend` before it runs out; on exit `5` stop asking, tell
+  the person the printed reason and link, and don't retry with another command or account; never
   print or commit a token.
 - **Hooks** `hooks/hooks.json`: `SessionStart` (is `passbroker` installed, is a
   session live); `PostToolUse` on Bash (spot a
@@ -618,3 +649,7 @@ something needs one binary alone and `build` won't do.
   sets it per Claude Code session (Recommended). (b) Sessions keyed by the current
   git worktree automatically. Answered 2026-12-09: neither; one session per machine
   user, with `--config-dir` to move the directory.
+- **Q4. The longest `--for`.** (a) 36 hours on Free and Pro, the organization's
+  policy on Enterprise, 1 hour for a `local` session; past that, `extend`
+  (Recommended). (b) 24 hours, as the design notes had it. Answered: (a), decided by
+  the Owner 2026-12-21 ([session-v1.md](session-v1.md) Q8).

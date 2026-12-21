@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: draft, 2026-12-10; the launchable bar added 2026-12-10. Next: the Owner's review of the design specs (m1). Owner: needed, review.
+Status: approved 2026-12-21 (the Owner's review). m1 is done; next is m2. Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -45,7 +45,7 @@ the working CLI through m7. Releases before it carry checksums only.
 
 | Id | What | From | To | Artifact |
 |---|---|---|---|---|
-| H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` merged |
+| H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` approved (their Status lines, 2026-12-21) |
 | H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.2.0`: `openapi/session-v1.yaml`, `conformance/`, `internal/fakebroker` |
 | H3 | Hosted broker serves session/v1 on dev | hosted broker | this repo m7 | `https://api.passbroker.dev` passing `conformance/` at `v0.2.0`+, web approve, a Google connection |
 | H4 | CLI with the gcp adapter released | this repo m5 | the joint GCP end-to-end test | tag `v0.4.0` |
@@ -58,15 +58,16 @@ released conformance suite doesn't test.
 
 ## Running it unattended
 
-When a milestone is next, its plan becomes a run file here and one
-root session orchestrates it. This repo's root never talks to the hosted broker's:
-a step that needs a handoff names it (`Needs: H3`), the root parks only that step,
-and the root checks the handoff itself: H3 by running `conformance/` against
-`https://api.passbroker.dev`, H6 by the tool appearing in `mcp.passbroker.dev`'s
-tool list. `AGENTS.md` carries `Merge deploys: nothing` (the Owner approved it
-2026-12-09), so the root merges
-low-risk PRs; m2 lands the risk-floor files (workflows, release scripts,
-dependencies) early and in their own PRs so later ones clear the merge gate.
+Runs are planned and driven from outside this repo, and one run can span this repo
+and others. A step here that needs a handoff names it (`Needs: H3`) and waits on
+that handoff's gate check, while the rest of the run carries on: H3 by running
+`conformance/` against `https://api.passbroker.dev`, H6 by the tool appearing in
+`mcp.passbroker.dev`'s tool list. A run that needs a session/v1 change makes it here
+first, as a PR and a release tag ("Handoffs"), before anything elsewhere builds on
+it. `AGENTS.md` carries `Merge deploys: nothing` (the Owner approved it
+2026-12-09), so a run merges low-risk PRs here; m2 lands the risk-floor files
+(workflows, release scripts, dependencies) early and in their own PRs so later ones
+clear the merge gate.
 brew and scoop installs are checked on macOS and Windows runners in CI, so a
 release's check needs no machine of the Owner's.
 
@@ -86,12 +87,12 @@ asked for along the way:
 
 ## Milestones
 
-### ⬜ m1 - Design specs
+### ✅ m1 - Design specs
 
 The CLI, the public contract and the fake broker designed and reviewed before code:
 [cli.md](cli.md), [session-v1.md](session-v1.md), [fake-broker.md](fake-broker.md)
-and this roadmap, with every open question answered. Done when the Owner approves
-them (H1, with the commercial design specs).
+and this roadmap, with every open question answered. Done 2026-12-21: the Owner
+approved them in review (H1, with the commercial design specs).
 
 ### ⬜ m2 - Scaffold and release pipeline
 

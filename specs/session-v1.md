@@ -1,6 +1,7 @@
 # session/v1: the public session contract
 
-Status: draft, 2026-12-10; refusal reasons added 2026-12-10. Owner: needed, review.
+Status: approved 2026-12-21 (the Owner's review). Owner: not needed. Nothing is built
+yet: `openapi/` and `conformance/` come in roadmap m3.
 
 The one contract the open CLI speaks to a broker: start a session, wait for the
 person's answer, mint provider tokens inside the grant, ask for more, end. The
@@ -13,8 +14,9 @@ hosted broker's private API. A session
 credential can only ever see and change its own session.
 
 Sources: the product's architecture and CLI design notes and their decision log
-(through 2026-12-09). Where this spec decides something the notes
-left open, it says `(decided here)`.
+(through 2026-12-09). Where this spec decided something the notes left open, it
+gives the date: the Owner confirmed five contract calls on 2026-12-16 (Q3 to Q7)
+and approved the rest with this spec on 2026-12-21.
 
 ## Wire binding: REST and OpenAPI, not Connect
 
@@ -49,10 +51,8 @@ one `buf generate`. OpenAPI generators cover it unevenly: `oapi-codegen` (Go
 types), `openapi-typescript` (console), Apple's `swift-openapi-generator` (Apple
 apps); Kotlin is hand-written or `openapi-generator`. Breaking checks move from
 `buf breaking` to `oasdiff breaking`. The private contracts in the commercial repo
-follow the same choice, so the decision covers them too.
-
-If Q1 goes the other way, the operations, states and errors below stand; only
-"HTTP binding" changes, and the appendix sketches the Connect mapping.
+follow the same choice, so the decision covers them too. The appendix keeps the
+Connect mapping that was not taken, for the record.
 
 ## Model
 
@@ -77,7 +77,8 @@ organization. Fields: `id` (UUIDv4), `name` (`brave-otter`, proposed by the CLI,
 confirmed by the broker), `state` (`PENDING`, `ACTIVE`, `ENDED`, `REVOKED`,
 `DENIED`, `EXPIRED`), `organization` (`{slug, name}`), `approver` (`{accountId,
 email, displayName}`, set once approved), `source` (below), `attested` (bool),
-`sample` (bool), `createdAt`, `endedAt`, `clearedAt` (when `serve` confirmed it cleared every hook after a revoke, operation 11; empty until then), `grants[]`, `requestable[]`, `webUrl`
+`sample` (bool), `maxGrantSeconds` (the longest grant this session can ask for,
+"Grant length" below; set once approved), `createdAt`, `endedAt`, `clearedAt` (when `serve` confirmed it cleared every hook after a revoke, operation 11; empty until then), `grants[]`, `requestable[]`, `webUrl`
 (`https://app.passbroker.io/acme/sessions/brave-otter`).
 
 **Source**: what the CLI detected: `platform` (`CLAUDE`, `CODEX`, `CURSOR`,
@@ -119,6 +120,24 @@ can differ from what was asked.
 **Requestable**: the providers the approver has connected and the org allows,
 by id only, so `status` can say what `add` could get. Empty before approval.
 
+**Grant length** (decided 2026-12-21). A grant is how long the session can keep
+minting, not the life of any one token. It defaults to 1800 seconds (30 minutes)
+and can be asked for up to 129600 (36 hours) on Free and Pro, so one long
+unattended run is covered up front; past that it takes an `EXTEND`. On Enterprise
+the organization's policy sets the maximum. A session whose source platform is
+`LOCAL` stays capped at 3600 (1 hour) whatever the tier. The broker returns the
+effective maximum as the Session's `maxGrantSeconds`; a provider's catalog
+`maxGrantSeconds` (operation 10) can be lower, and then the lower one applies to
+that provider. The person can shorten a grant in the approval, never lengthen it
+past the maximum.
+
+A provider's own session length can end access sooner whatever the grant says:
+Google Cloud session control (at most 24 hours, unless the Workspace admin exempts
+the app) and IAM Identity Center's session duration (8 hours by default) both do.
+The grant stays `GRANTED`; minting fails with `provider-refused` (operation 8),
+which carries the provider's own error, and the CLI reports it as the provider's,
+not as a Passbroker refusal.
+
 **The code to type, the number to tap** (decided 2026-12-09). A START ask reaches a
 person in one of two ways:
 
@@ -143,7 +162,7 @@ session runs (platform, repo, IP and rough location, attestation; not the hostna
 the defense against someone forwarding their own code to a victim.
 
 **Hinted pushes are rate-limited and quiet**, so naming someone else's account can't
-flood them (decided here): per target account at most 3 open hinted asks and 10 an
+flood them (decided 2026-12-21): per target account at most 3 open hinted asks and 10 an
 hour, plus limits per source IP and per hint string; beyond one notification per
 window they collect silently in the app's requests list; the person can set requests
 by email to anyone, attested sessions only, or off (code only), and block a source.
@@ -156,7 +175,7 @@ signing up, that ask gets up to 15 minutes to finish sign-up and approve. The CL
 never expires an ask on its own clock: it polls until the token endpoint answers
 `expired_token`, and while a sign-up is under way `authorization_pending` carries an
 `expires_in` member with the time left, which the CLI's countdown follows (decided
-here). A dead code means running `start` again.
+2026-12-16, Q6). A dead code means running `start` again.
 
 The per-target-account limit on hinted pushes resets whenever the person approves
 one of them: approving proves they want the pushes.
@@ -194,7 +213,7 @@ that grant with `revokedReason: PAUSED_BY_ORG`.
 Codes: `number` is 10 to 99, fresh per ask, never repeated among one person's open
 asks. `userCode`
 is eight characters of Crockford base32 without vowels, shown `XXXX-XXXX`, per
-RFC 8628 §6.1's guidance (decided here).
+RFC 8628 §6.1's guidance (decided 2026-12-21).
 
 ## Session credential
 
@@ -202,12 +221,12 @@ RFC 8628 §6.1's guidance (decided here).
   **DPoP-bound (RFC 9449) to a key pair the CLI makes on the VM** (ES256; the
   private key never leaves the CLI's config directory). Refreshing needs a DPoP
   proof from the same key, which is "refreshable only by the holder of the VM's
-  key" from the architecture, by an RFC (decided here).
+  key" from the architecture, by an RFC (decided 2026-12-21).
 - Scope: this session only. The refresh token works while the session is `ACTIVE`
   and stops when it leaves it. A session stays `ACTIVE` until its last grant's
   `expiresAt`, even when every grant has been revoked one by one (a provider
   removed or paused), so the person can add a provider back to the same session;
-  it ends then, or at `end` or a session revoke (decided here). Minting still needs
+  it ends then, or at `end` or a session revoke (decided 2026-12-16, Q5). Minting still needs
   a live grant.
 - Every call below except the device authorization, polling and the catalog sends
   `Authorization: DPoP <token>` and a `DPoP` proof header. Until the START ask
@@ -239,7 +258,7 @@ Base URL: `https://api.passbroker.io` (dev `https://api.passbroker.dev`; fake
 `http` only for loopback hosts; anything else is HTTPS, with `PASSBROKER_CA_FILE`
 for a self-signed broker (the fake on a host machine, reached from a VM).
 
-Contract paths are `/session/v1/...` (decided here: several contracts share one
+Contract paths are `/session/v1/...` (decided 2026-12-21: several contracts share one
 host, so the contract's name leads, then its integer major, the way a proto
 package reads). OAuth endpoints sit at `/oauth/...` and are discovered from
 `/.well-known/oauth-authorization-server` (RFC 8414); their bodies follow RFC 6749
@@ -254,11 +273,11 @@ Form body:
 | `client_id` | `passbroker-cli` |
 | `scope` | `session` |
 | `providers` | space-separated `gcp github`, or empty to use the org's defaults |
-| `grant_seconds` | requested grant, default 1800 |
+| `grant_seconds` | requested grant, default 1800, at most 129600 (`400` `invalid_request` past it). Once the session binds, the approval offers no more than the session's `maxGrantSeconds`, and the granted `expiresAt` says what was given |
 | `session_name` | the CLI's proposal |
 | `source` | the Source object as compact JSON |
 | `organization` | org slug, if `--org` or `.passbroker.yaml` set one |
-| `login_hint` | who should approve, so the broker can push to that person's devices: a sign-in email, a username, or an account id (OIDC's `login_hint` semantics; the CLI sends the account id it kept from the last approval), untrusted. The CLI fills it from `--account`, `PASSBROKER_ACCOUNT`, or the account this config directory last approved with. With none, the person starts from the code. Rate limits above |
+| `login_hint` | who should approve, so the broker can push to that person's devices: a sign-in email, a username, or an account id (OIDC's `login_hint` semantics; the CLI sends the account id it kept from the last approval; decided 2026-12-16, Q7), untrusted. The CLI fills it from `--account`, `PASSBROKER_ACCOUNT`, or the account this config directory last approved with. With none, the person starts from the code. Rate limits above |
 | `local_declines` | JSON list of `{provider, reason}` the CLI already declined on this machine (another person signed in), so the approval screen shows them greyed with the reason |
 | `sample` | `true` for `passbroker try`: a sample approval that grants nothing. `providers` must be empty (`400` `invalid_request` otherwise). The approval screens label it "Sample: grants nothing"; approving ends the session with no grants. Rate-limited like hinted pushes; kept out of the session lists and audit as a session (added 2026-12-10) |
 | `dpop_jkt` | RFC 9449 §10 thumbprint of the VM key, so only this key can redeem the device code |
@@ -269,7 +288,7 @@ Response `200` (RFC 8628 §3.2 plus extension members, which RFC 8628 allows):
 `expires_in` (300), `interval` (5), and `number` (set whenever the request carried
 a `login_hint` or an attestation, whether or not a push goes out, so the response
 can't tell whether the hinted account exists, is suspended or takes pushes; empty
-otherwise; decided here), `session_id`, `session_name`.
+otherwise; decided 2026-12-16, Q4), `session_id`, `session_name`.
 The approver's `accountId` (on the token response's `session.approver`) is what the CLI keeps as the next `login_hint`. No account yet is not an error: `verification_uri_complete` lands on sign-up, which
 continues into the approval.
 
@@ -315,6 +334,8 @@ every hook) until one comes back (the grace period is policy, not contract).
 
 Body `{kind: "ADD" | "EXTEND", providers: [{provider, grantSeconds}]}`; for
 `EXTEND`, an empty list means every granted provider. `Idempotency-Key` required.
+A `grantSeconds` past the session's `maxGrantSeconds`, or the provider's, fails
+with `422` `grant-too-long` naming the maximum.
 `201`, `Location`, `{data: Ask}` with a fresh `number`, pushed to the bound
 person. One open ask
 per session: a second gets `409` `problems/ask-pending` naming the open one. A
@@ -326,7 +347,7 @@ back `DECLINED` with `PAUSED_BY_ORG`.
 ### 6. `GET /session/v1/session/asks/{askId}`
 
 `{data: Ask}`. `?waitSeconds=N` (at most 30) long-polls until the state changes or
-the wait ends (decided here: lets `status --wait` work where SSE doesn't, with one
+the wait ends (decided 2026-12-21: lets `status --wait` work where SSE doesn't, with one
 call per 30 seconds instead of one per 5).
 
 ### 7. `POST /session/v1/session/asks/{askId}:cancel`
@@ -337,7 +358,8 @@ state unchanged (a set-state transition, so no idempotency key).
 A START ask has no access token behind it yet, so it is cancelled by revoking its
 device code (RFC 7009): `POST /oauth/revoke` with `token=<device_code>`,
 `token_type_hint=device_code` and a `DPoP` proof by the bound key. The ask becomes
-`CANCELLED`, the session `ENDED`, and polling answers `expired_token` (decided here).
+`CANCELLED`, the session `ENDED`, and polling answers `expired_token` (decided
+2026-12-16, Q3).
 
 ### 8. `POST /session/v1/session/grants/{provider}:mintToken`
 
@@ -355,20 +377,24 @@ Kinds: `OAUTH2_ACCESS_TOKEN` (gcp, github, entra, databricks), `AWS_CREDENTIALS`
 `Idempotency-Key`: a second mint is a second short-lived token, which is harmless,
 and requiring one would make every hook call carry state (a labeled exemption from
 the "every POST" rule). `403` `problems/grant-not-active` once revoked or lapsed, with the grant's
-`revokedReason` and, for a refusal reason, its `helpUrl`.
+`revokedReason` and, for a refusal reason, its `helpUrl`. `502` `problems/provider-refused`
+when the provider won't issue a token for a grant that is still `GRANTED` (its own
+session length ended, say, "Grant length"): `detail` carries the provider's error,
+and the grant stays as it is.
 
 ### 9. `POST /session/v1/session:end`
 
 Sets `ENDED` and revokes every grant at the provider where it can. Idempotent by
 construction: an ended session answers `200` again; a revoked one answers `200` with
 `state: REVOKED`. Accepts an expired access token as long as the DPoP proof matches
-the session key (decided here: `end` must work after a crash and an hour of sleep).
+the session key (decided 2026-12-21: `end` must work after a crash and an hour of sleep).
 
 ### 10. `GET /session/v1/providers`
 
 Public catalog: `id`, `displayName`, `deliveries` (`TOKEN_FILE`, `CREDENTIAL_PROCESS`,
-`GIT_CREDENTIAL_HELPER`, `METADATA_EMULATOR`, `KUBE_EXEC`, `ENV`), `maxGrantSeconds`,
-`docsUrl`. `Cache-Control: public, max-age=3600`.
+`GIT_CREDENTIAL_HELPER`, `METADATA_EMULATOR`, `KUBE_EXEC`, `ENV`), `maxGrantSeconds`
+(the longest grant for that provider on Free and Pro, at most 129600; the session's
+own maximum is the Session's `maxGrantSeconds`), `docsUrl`. `Cache-Control: public, max-age=3600`.
 
 ### 11. `POST /session/v1/session:confirmCleared`
 
@@ -402,7 +428,8 @@ no `/session/v1` route returns it, and it is the `helpUrl` of an ask ended by
 | `ask-pending` | 409 | `waiting on ask 42; run passbroker status --wait` |
 | `grant-not-revoked` | 409 | internal bug (`serve` confirmed a grant still granted); report it |
 | `provider-unknown` | 422 | `no provider "gpc"; see passbroker help providers` |
-| `grant-too-long` | 422 | `gcp allows up to 12h in this organization` |
+| `grant-too-long` | 422 | `gcp allows up to 12h in this organization` (exit `3`) |
+| `provider-refused` | 502 | `gcp: Google refused a new token: <the provider's error>`, as the provider's error, not a refusal (exit `1`) |
 | `attestation-invalid` | 422 | names the check that failed |
 | `dpop-proof-invalid` | 401 | `this machine's session key doesn't match; run passbroker end, then start` |
 | `idempotency-key-reused` | 422 | internal bug; report it |
@@ -424,8 +451,9 @@ OAuth endpoints answer RFC 6749 `{error, error_description}`. `429` carries
   is an additive change, a minor release of the contract and the CLI, never a major;
   a CLI that meets a reason it doesn't know treats `ORG_*` and `MEMBER_*` ones as a
   refusal and prints the `helpUrl`.
-- `openapi/session-v1.yaml` in this repo is the source of truth; this spec explains
-  it. CI runs `oasdiff breaking` against the last release tag.
+- From roadmap m3, `openapi/session-v1.yaml` in this repo is the source of truth and
+  this spec explains it; CI runs `oasdiff breaking` against the last release tag.
+  Until then this spec is the source of truth.
 - `v1` is a draft until launch brings the first outside users and `v1.0.0`
   declares it stable (roadmap m8). Before then a breaking change is a minor CLI release with a changelog
   call-out; after, it's `v2` beside `v1`.
@@ -449,7 +477,10 @@ problem slug above, and each refusal: a `START` that binds in a refused org ends
 once with its `endReason`, operation 5 fails up front, a mixed ask declines the
 paused provider with `PAUSED_BY_ORG`, and a pause or suspend sends `revoked` with its
 reason. The `Person` interface gains the hooks to cause them (suspend a member,
-pause a provider or every provider, suspend the org, each with its undo).
+pause a provider or every provider, suspend the org, each with its undo), and one
+to make a provider refuse to mint, for `provider-refused`. It also covers grant
+length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
+`maxGrantSeconds` fails `grant-too-long`, and a `LOCAL` session's maximum is 3600.
 
 ## Open questions
 
@@ -466,11 +497,37 @@ pause a provider or every provider, suspend the org, each with its undo).
   Answered: (a), 2026-12-09. Revised the same day: the code (typed, scanned or a
   universal link) is the main path; a push to a person named in advance
   (`login_hint`, attestation) carries a number to pick, as every push does.
+- **Q3. Who finishes a pending START, and how Ctrl-C cancels it.** (a) `serve`
+  polls operation 2 for `start` and `status --wait`, and Ctrl-C cancels the START
+  by revoking its device code (RFC 7009) (Recommended): one poller, and a cancelled
+  start ends at once. (b) Each waiting command polls on its own, and a cancelled
+  start is left to expire. Answered: (a), confirmed by the Owner 2026-12-16.
+- **Q4. When the device authorization returns `number`.** (a) Whenever a hint or an
+  attestation was sent, whether or not a push goes out, so the response can't
+  reveal an account (Recommended). (b) Only when a push goes out. Answered: (a),
+  confirmed by the Owner 2026-12-16.
+- **Q5. When a session whose grants were all revoked ends.** (a) It stays `ACTIVE`
+  until its last grant's `expiresAt`, so a revoked provider can be added back
+  (Recommended). (b) It ends with its last grant's revoke. Answered: (a), confirmed
+  by the Owner 2026-12-16.
+- **Q6. An ask that outlives 5 minutes during sign-up.** (a) The CLI polls past
+  `expires_in` until `expired_token` and follows the `expires_in` the broker sends
+  with `authorization_pending` while sign-up runs (Recommended). (b) The CLI expires
+  the ask on its own clock. Answered: (a), confirmed by the Owner 2026-12-16.
+- **Q7. What `login_hint` takes.** (a) A sign-in email, a username or an account id,
+  so the CLI can keep the last approver's id (Recommended). (b) Email or username
+  only. Answered: (a), confirmed by the Owner 2026-12-16.
+- **Q8. Maximum grant.** (a) 36 hours on Free and Pro, so one long unattended run is
+  covered up front, then Extend; Enterprise sets its own by policy; `LOCAL` sessions
+  stay at 1 hour (Recommended). (b) 24 hours, as the design notes had it on
+  2026-12-11. Answered: (a), decided by the Owner 2026-12-21 ("Grant length").
 
-## Appendix: the Connect mapping, if Q1 is (b)
+## Appendix: the Connect mapping not taken
 
-`passbroker.session.v1.SessionService` with `StartSession` (1), `PollSession` (2),
-`RefreshCredential` (2), `GetSession` (3), `WatchSession` (4, server stream),
-`CreateAsk` (5), `GetAsk` (6), `CancelAsk` (7), `MintToken` (8), `EndSession` (9),
-`ListProviders` (10, `NO_SIDE_EFFECTS`, `GET`-eligible), `ConfirmCleared` (11). Same messages and enums;
-errors become Connect codes with the slug in an `ErrorInfo` detail.
+Q1 chose REST; this is what option (b) would have been, kept for the record and not
+built. `passbroker.session.v1.SessionService` with `StartSession` (1), `PollSession`
+(2), `RefreshCredential` (2), `GetSession` (3), `WatchSession` (4, server stream),
+`CreateAsk` (5), `GetAsk` (6), `CancelAsk` (7, taking the device code for a START in
+place of the RFC 7009 revoke), `MintToken` (8), `EndSession` (9), `ListProviders`
+(10, `NO_SIDE_EFFECTS`, `GET`-eligible), `ConfirmCleared` (11). Same messages and
+enums; errors become Connect codes with the slug in an `ErrorInfo` detail.
