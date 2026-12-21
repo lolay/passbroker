@@ -245,7 +245,7 @@ RFC 8628 §6.1's guidance (decided 2026-12-21).
 | 4 | Watch session (SSE) | `serve` | DPoP |
 | 5 | Create ask (add, extend) | `add`, `extend` | DPoP |
 | 6 | Get ask | `add`, `extend`, `status --wait` | DPoP |
-| 7 | Cancel ask | Ctrl-C, connector Decline | DPoP, or the device code for a START |
+| 7 | Cancel ask | Ctrl-C (a hosted connector cancels through the hosted API instead) | DPoP, or the device code for a START |
 | 8 | Mint provider token | `token`, `serve` | DPoP |
 | 9 | End session | `end` | DPoP |
 | 10 | Provider catalog | `doctor`, `status` | none |
