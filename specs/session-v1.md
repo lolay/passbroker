@@ -124,8 +124,8 @@ by id only, so `status` can say what `add` could get. Empty before approval.
 minting, not the life of any one token. It defaults to 1800 seconds (30 minutes)
 and can be asked for up to 129600 (36 hours) on Free and Pro, so one long
 unattended run is covered up front; past that it takes an `EXTEND`. On Enterprise
-the organization's policy sets the maximum. A session whose source platform is
-`LOCAL` stays capped at 3600 (1 hour) whatever the tier. The broker returns the
+the organization's policy sets the maximum. A `LOCAL` session gets the same
+maximum as an agent session. The broker returns the
 effective maximum as the Session's `maxGrantSeconds`; a provider's catalog
 `maxGrantSeconds` (operation 10) can be lower, and then the lower one applies to
 that provider. The person can shorten a grant in the approval, never lengthen it
@@ -480,7 +480,7 @@ reason. The `Person` interface gains the hooks to cause them (suspend a member,
 pause a provider or every provider, suspend the org, each with its undo), and one
 to make a provider refuse to mint, for `provider-refused`. It also covers grant
 length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
-`maxGrantSeconds` fails `grant-too-long`, and a `LOCAL` session's maximum is 3600.
+`maxGrantSeconds` fails `grant-too-long`, the same for a `LOCAL` session.
 
 ## Open questions
 
@@ -518,9 +518,15 @@ length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
   so the CLI can keep the last approver's id (Recommended). (b) Email or username
   only. Answered: (a), confirmed by the Owner 2026-12-16.
 - **Q8. Maximum grant.** (a) 36 hours on Free and Pro, so one long unattended run is
-  covered up front, then Extend; Enterprise sets its own by policy; `LOCAL` sessions
-  stay at 1 hour (Recommended). (b) 24 hours, as the design notes had it on
-  2026-12-11. Answered: (a), decided by the Owner 2026-12-21 ("Grant length").
+  covered up front, then Extend; Enterprise sets its own by policy (Recommended).
+  (b) 24 hours, as the design notes had it on 2026-12-11. Answered: (a), decided by
+  the Owner 2026-12-21 ("Grant length").
+- **Q10. A separate cap for `LOCAL`.** (a) `LOCAL` only on positive evidence of a
+  desktop login, anything else `OTHER`, and `LOCAL` capped at 1 hour. (b) No separate
+  cap: `LOCAL` gets the same maximum as an agent session. (c) No markers means
+  `LOCAL` at 1 hour, and runners set `PASSBROKER_PLATFORM` to escape it. Answered:
+  (b), decided by the Owner 2026-12-22. The person approving is the same either
+  way, and an unmarked self-hosted runner would otherwise break a long run.
 
 ## Appendix: the Connect mapping not taken
 

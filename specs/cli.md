@@ -61,9 +61,9 @@ the life of any one token (`serve` renews those inside it). It takes a Go durati
 (`30m`, `2h`, `36h`). The default is 30 minutes, or `grant:` in `.passbroker.yaml`.
 A grant can be up to 36 hours on Free and Pro, so one long unattended run asks once,
 up front: `passbroker start gcp --for 36h`. Past that it takes an `extend`. On
-Enterprise the organization's policy sets the maximum, and a `local` session (no
-agent platform detected, source platform `LOCAL`) stays capped at 1 hour whatever
-the tier ([session-v1.md](session-v1.md) "Grant length",
+Enterprise the organization's policy sets the maximum. A `local` session (no
+agent platform detected, source platform `LOCAL`) gets the same maximum
+([session-v1.md](session-v1.md) "Grant length" and Q10,
 decided 2026-12-21). More than 36 hours is a usage error before any call (exit
 `3`); more than the session's own maximum gets `grant-too-long`, which names it
 (exit `3`). Before the session binds, the CLI can't know the organization's
@@ -650,6 +650,6 @@ something needs one binary alone and `build` won't do.
   git worktree automatically. Answered 2026-12-09: neither; one session per machine
   user, with `--config-dir` to move the directory.
 - **Q4. The longest `--for`.** (a) 36 hours on Free and Pro, the organization's
-  policy on Enterprise, 1 hour for a `local` session; past that, `extend`
+  policy on Enterprise, a `local` session the same; past that, `extend`
   (Recommended). (b) 24 hours, as the design notes had it. Answered: (a), decided by
   the Owner 2026-12-21 ([session-v1.md](session-v1.md) Q8).

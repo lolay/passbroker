@@ -95,8 +95,8 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
   `gho_FAKE...` for GitHub. Lifetimes are short (`--token-ttl 2m` default) so
   `serve`'s refresh runs within a demo.
 - Grant length follows [session-v1.md](session-v1.md) "Grant length": 30 minutes
-  by default, at most 36 hours (`maxGrantSeconds` 129600), 1 hour for a session
-  whose source platform is `LOCAL`, and `grant-too-long` past it. `--max-grant 12h`
+  by default, at most 36 hours (`maxGrantSeconds` 129600) whatever the source
+  platform, and `grant-too-long` past it. `--max-grant 12h`
   sets a lower maximum for every session, to play an Enterprise policy; nothing
   raises it past 36 hours. Tests step past a 36-hour grant with the fake clock.
 - The `fake` provider (`passbroker start fake`) delivers through a token file at a
