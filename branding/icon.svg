@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Passbroker">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2e37"/><stop offset="0.55" stop-color="#14161b"/><stop offset="1" stop-color="#0b0c0f"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#tile)"/>
+  <rect x="2" y="2" width="508" height="508" rx="114" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="4"/>
+  <g transform="translate(66.5 66.5) scale(15.79)"><g transform="rotate(-16 12 12) scale(.9) translate(1.33 1.33)"><path d="M2.5 5.5h19v4.5a2 2 0 0 0 0 4v4.5H2.5v-4.5a2 2 0 0 0 0-4z" fill="#c6f24e"/><path d="M12 7.9a2.3 2.3 0 0 1 1.25 4.23l.7 3.67h-3.9l.7-3.67A2.3 2.3 0 0 1 12 7.9z" fill="#14161b"/></g></g>
+</svg>

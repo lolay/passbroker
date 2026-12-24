@@ -1,5 +1,11 @@
 <p align="center">
-  <strong>passbroker</strong><br />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./branding/logo-dark.svg" />
+    <img src="./branding/logo.svg" alt="Passbroker" width="360" />
+  </picture>
+</p>
+
+<p align="center">
   Your logins, lent to your agents. Approved from your phone.<br />
   Short grants, revocable any time, on machines you've never seen.
 </p>
