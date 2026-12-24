@@ -103,6 +103,13 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
   with today's defaults; `--ask-ttl`, `--token-ttl` and `--max-grant` set theirs, and
   `--config <field>=<seconds>` sets any other, so tests can shorten fail-closed or
   send an out-of-range value to check the CLI refuses it.
+- It serves the contract's own docs like any broker (session-v1.md "HTTP binding"):
+  `/session/v1/openapi.json`, `/session/v1/docs` and the `/session/v1` index.
+- It plays both sides of the version check (session-v1.md "Versioning and
+  compatibility"): it answers with `Passbroker-Contract` from the `compat.yaml` it
+  was built with, and refuses a CLI under its `minimumCli` with `400 cli-too-old`.
+  `--minimum-cli 9.0.0` and `--contract 1.0.0` override them, so tests can see the
+  CLI's message for each refusal.
 - The `fake` provider (`passbroker start fake`) delivers through a token file at a
   path the test picks, so the adapter pipeline can be tested end to end with no
   provider CLI installed.
