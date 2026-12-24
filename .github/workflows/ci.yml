@@ -49,6 +49,11 @@ jobs:
       - name: make ci
         run: make ci
 
+      # Every release target, so a break on one is found here and not after the
+      # tag is pushed. Publishes nothing.
+      - name: make snapshot
+        run: make snapshot
+
   floor:
     name: build, test (oldest supported Go)
     runs-on: ubuntu-latest

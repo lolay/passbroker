@@ -153,6 +153,11 @@ def changelog_update(text, version, date):
 
 
 def main(argv):
+    # A mistyped flag (--dryrun, --line=v2) would otherwise be ignored and the
+    # files written.
+    for arg in argv:
+        if arg.startswith("--") and arg not in ("--dry-run", "--date", "--line"):
+            fail(f"unknown flag {arg!r}")
     args = [a for a in argv if not a.startswith("--")]
     dry_run = "--dry-run" in argv
     date = datetime.date.today().isoformat()

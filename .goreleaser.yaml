@@ -86,3 +86,5 @@ release:
   github:
     owner: lolay
     name: passbroker
+  # false for a hotfix older than the newest tag (publish.yml).
+  make_latest: "{{ .Env.MAKE_LATEST }}"

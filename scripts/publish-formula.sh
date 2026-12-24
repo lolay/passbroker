@@ -34,8 +34,9 @@ sha_for() {
   local archive="$1"
   local hash
   hash="$(awk -v f="$archive" '$2 == f || $2 == "./" f { print $1; exit }' "$CHECKSUMS")"
-  if [[ -z "$hash" ]]; then
-    echo "sha256 not found for $archive in $CHECKSUMS" >&2
+  # It goes into a sed expression in the job that holds the push token.
+  if [[ ! "$hash" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "no sha256 for $archive in $CHECKSUMS" >&2
     exit 1
   fi
   printf '%s' "$hash"

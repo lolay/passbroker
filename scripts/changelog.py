@@ -262,6 +262,10 @@ def check(root, base, require):
     for d in dirs:
         for path in fragments(d):
             errors += [f"{path.relative_to(root)}: {e}" for e in parse_fragment(path)[1]]
+        # Only *.txt is read, so anything else would drop out of the notes unsaid.
+        for path in sorted(d.iterdir()):
+            if path.is_file() and path.suffix != ".txt" and path.name != "README.md":
+                errors.append(f"{path.relative_to(root)}: not read; name a fragment *.txt")
     if base:
         diff = git(root, "diff", "--name-status", "--no-renames", f"{base}...HEAD")
         if diff is None:
@@ -313,6 +317,9 @@ def main(argv):
             print(f"== {changelog.relative_to(root)}\n## [Unreleased]\n\n{body or '(no entries)'}\n")
         return 0
 
+    for arg in args:
+        if arg.startswith("--") and arg not in ("--date", "--dry-run"):
+            fail(f"unknown flag {arg!r}")
     date = option("--date") or datetime.date.today().isoformat()
     positional = [a for a in args if not a.startswith("--")]
     if len(positional) != 1:

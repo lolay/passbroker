@@ -141,9 +141,10 @@ fails:
   the GitHub release is already complete, and the publish scripts commit nothing
   when the file is already at that version.
 - **A release left half uploaded** (the `release` job died after some assets):
-  goreleaser can't upload an asset that is already there, and the release does
-  not count as complete. Delete the incomplete GitHub release from the Releases
-  page, **keeping the tag**, then dispatch Publish with the tag.
+  goreleaser uploads into a draft and publishes it only when every asset is up,
+  so nothing public is half done. Dispatch Publish with the tag, which makes a
+  new release, then delete the leftover draft from the Releases page, **keeping
+  the tag**.
 - **The tag check fails** (`version.txt` doesn't hold the tag's version): the
   tag was cut from a commit whose `version.txt` disagrees with it. Don't move
   a published tag; fix forward with a new release.
@@ -159,11 +160,9 @@ within `X.*`) or `release/vX.Y` (a minor line: patch bumps within `X.Y.*`) from
 the tag, land the fix there, and dispatch Release with **Use workflow from** set
 to that branch. The bump refuses a level that would leave the line.
 
-Publishing a hotfix from an old line updates the tap and the bucket to that
-version, which moves them **back** from the newest release, because each repo
-holds one file for the latest version. To put them right, dispatch Publish with
-the newest tag afterwards, and check that the Releases page still marks the
-newest release as latest.
+A hotfix older than the newest tag gets its GitHub release and nothing else:
+it isn't marked latest, and the tap and the bucket, which hold one version each,
+stay on the newest one (`publish.yml` skips both jobs and their checks).
 
 ## Emergency local path
 
@@ -171,27 +170,35 @@ Use this only when the workflows can't run. The remote-mutating targets sit
 under `##@ Danger` and refuse without their `CONFIRM_*` variable. There is no
 `tag` target: tags normally come from the Release workflow.
 
+The tag push is what starts `publish.yml`, so to publish from your machine,
+disable that workflow first, or the two race for the same release.
+
 ```bash
+# 0. Only to publish from this machine (step 2): keep the tag push from publishing.
+gh workflow disable publish.yml --repo lolay/passbroker
+
 # 1. Bump, commit and tag by hand, from a clean main with full history:
 make bump LEVEL=patch            # rewrites version.txt and CHANGELOG.md
 git add CHANGELOG.md             # untracked before the first release
 git commit -am "release vX.Y.Z"
 git tag -a vX.Y.Z -m vX.Y.Z      # pushing the branch and the tag is outward-facing: confirm first
-git push --atomic origin HEAD vX.Y.Z   # this starts publish.yml; stop here if the workflow works again
+git push --atomic origin HEAD vX.Y.Z   # starts publish.yml unless disabled; stop here if it should publish
 
-# 2. Or publish from the tag locally, in the same order:
+# 2. Publish from the pushed tag locally, in the same order (step 0 done):
 git checkout vX.Y.Z
 CONFIRM_RELEASE=1 make release
 CONFIRM_PUBLISH_FORMULA=1 make publish-formula VERSION=X.Y.Z
 CONFIRM_PUBLISH_SCOOP=1 make publish-scoop VERSION=X.Y.Z
+gh workflow enable publish.yml --repo lolay/passbroker
 ```
 
 `make release` needs `GITHUB_TOKEN` in the environment, `publish-formula` needs
 `HOMEBREW_TAP_TOKEN` and `publish-scoop` needs `SCOOP_BUCKET_TOKEN`. The last
-two read the checksums from `dist/`, which `make release` fills. A machine
+two read the checksums from `dist/`, which `make release` fills. For a hotfix
+older than the newest release, pass `MAKE_LATEST=false` to `make release` and
+skip the two publish targets. A machine
 without goreleaser passes
-`GORELEASER="go run github.com/goreleaser/goreleaser/v2@v2.20.7"`. Don't push
-the tag and also publish locally: `publish.yml` runs on the tag push.
+`GORELEASER="go run github.com/goreleaser/goreleaser/v2@v2.20.7"`.
 
 ## Required secrets
 

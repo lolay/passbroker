@@ -39,7 +39,9 @@ LDFLAGS       := -X $(BUILDINFO_PKG).Version=$(RELEASE) \
 
 # Release builds (goreleaser) take these three values from the environment, so
 # goreleaser runs only through the targets below that pass them.
-RELEASE_ENV = RELEASE="$(RELEASE)" SHA="$(SHA)" BUILD_CODE="$(BUILD_CODE)"
+# MAKE_LATEST is false only for a release older than the newest one.
+MAKE_LATEST ?= true
+RELEASE_ENV = RELEASE="$(RELEASE)" SHA="$(SHA)" BUILD_CODE="$(BUILD_CODE)" MAKE_LATEST="$(MAKE_LATEST)"
 
 # The man page is dated by the commit, not by the day it was built, so that
 # rebuilding a commit gives the same archives.
@@ -164,6 +166,10 @@ bump: ## Bump version.txt and write CHANGELOG.md (LEVEL=patch|minor|major; DRY_R
 	@case "$(LEVEL)" in \
 	  patch|minor|major) ;; \
 	  *) echo "LEVEL must be patch, minor or major (make bump LEVEL=patch)" >&2; exit 1 ;; \
+	esac
+	@case "$(DRY_RUN)" in \
+	  ''|0|1) ;; \
+	  *) echo "DRY_RUN must be 1, 0 or empty, not '$(DRY_RUN)'" >&2; exit 1 ;; \
 	esac
 	python3 scripts/bump_version.py $(LEVEL)$(if $(filter 1,$(DRY_RUN)), --dry-run)
 

@@ -55,6 +55,8 @@ jobs:
   release:
     name: GitHub release (goreleaser)
     runs-on: ubuntu-latest
+    outputs:
+      newest: ${{ steps.newest.outputs.newest }}
     permissions:
       contents: write                 # create the release and upload its assets
     env:
@@ -88,6 +90,19 @@ jobs:
             exit 1
           fi
 
+      # A hotfix on an old line is released, but must not become "Latest" or move
+      # Homebrew and Scoop, which hold one version each, back to it.
+      - name: Is this the newest version?
+        id: newest
+        run: |
+          newest="$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+          if [ "$newest" = "$TAG" ]; then
+            echo "newest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "newest=false" >> "$GITHUB_OUTPUT"
+            echo "$TAG is older than $newest: the tap and bucket stay as they are"
+          fi
+
       # No cache: a release build uses nothing an earlier run wrote.
       - uses: actions/setup-go@v7
         with:
@@ -114,11 +129,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GORELEASER_CURRENT_TAG: ${{ env.TAG }}
+          MAKE_LATEST: ${{ steps.newest.outputs.newest }}
         run: make release CONFIRM_RELEASE=1
 
   homebrew:
     name: Homebrew formula
     needs: release
+    # Skipping this skips scoop and both verify jobs, which need it.
+    if: needs.release.outputs.newest == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read                  # check out, and read the release's assets
