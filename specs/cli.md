@@ -60,14 +60,15 @@ config goes"). Providers are positional and lower-case catalog ids (`gcp`,
 
 **`--for`** sets the grant: how long the session can keep getting fresh tokens, not
 the life of any one token (`serve` renews those inside it). It takes a Go duration
-(`30m`, `2h`, `36h`). The default is 30 minutes, or `grant:` in `.passbroker.yaml`.
+(`30m`, `2h`, `36h`). The default is `grant:` in `.passbroker.yaml`, else the
+broker's `defaultGrantSeconds` (30 minutes today; session/v1 operation 12).
 A grant can be up to 36 hours on Free and Pro, so one long unattended run asks once,
 up front: `passbroker start gcp --for 36h`. Past that it takes an `extend`. On
 Enterprise the organization's policy sets the maximum. A `local` session (no
 agent platform detected, source platform `LOCAL`) gets the same maximum
 ([session-v1.md](session-v1.md) "Grant length" and Q10,
-decided 2026-12-21). More than 36 hours is a usage error before any call (exit
-`3`); more than the session's own maximum gets `grant-too-long`, which names it
+decided 2026-12-21). More than the broker's `maxGrantSeconds` (36 hours today) is a
+usage error before the ask goes out (exit `3`); more than the session's own maximum gets `grant-too-long`, which names it
 (exit `3`). Before the session binds, the CLI can't know the organization's
 maximum: the approval offers no more than it, and the result block's `until` says
 what was granted. The person can shorten a grant in the approval.

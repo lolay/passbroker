@@ -34,7 +34,7 @@ Why:
   no envelope.
 - **lolay's other APIs are REST** (RFC 9457, `{data, meta}`, custom verbs). One shape
   should hold across lolay's products, the wire format included.
-- **The public contract is small and public.** Eleven operations. A security reviewer,
+- **The public contract is small and public.** Twelve operations. A security reviewer,
   a self-hosted broker author or `curl` reads REST without a toolchain. The
   binary-protobuf payoff is nil at this size.
 - **The proxy reason for leaving gRPC holds for REST too.** It's HTTP/1.1, no
@@ -62,7 +62,7 @@ stateDiagram-v2
     PENDING --> ACTIVE: person approves (≥1 provider granted)
     PENDING --> DENIED: denied, nothing approved, refused, or wrong number
     PENDING --> ENDED: a sample approved, or the CLI cancelled the start
-    PENDING --> EXPIRED: not answered in 5 min (15 once sign-up starts)
+    PENDING --> EXPIRED: not answered in time (config askSeconds, signupAskSeconds)
     ACTIVE --> ACTIVE: add / extend approved, a grant revoked, token minted
     ACTIVE --> ENDED: end (CLI), or the last grant's expiresAt passed
     ACTIVE --> REVOKED: revoke from phone, console or MCP, member suspend, org pause
@@ -121,8 +121,9 @@ can differ from what was asked.
 by id only, so `status` can say what `add` could get. Empty before approval.
 
 **Grant length** (decided 2026-12-21). A grant is how long the session can keep
-minting, not the life of any one token. It defaults to 1800 seconds (30 minutes)
-and can be asked for up to 129600 (36 hours) on Free and Pro, so one long
+minting, not the life of any one token. It defaults to the broker's
+`defaultGrantSeconds` (1800, 30 minutes, today) and can be asked for up to 129600
+(36 hours) on Free and Pro, so one long
 unattended run is covered up front; past that it takes an `EXTEND`. On Enterprise
 the organization's policy sets the maximum. A `LOCAL` session gets the same
 maximum as an agent session. The broker returns the
@@ -169,9 +170,10 @@ by email to anyone, attested sessions only, or off (code only), and block a sour
 The device authorization response is the same whether or not the hinted account
 exists, so the hint can't enumerate accounts.
 
-**Asks live 5 minutes** (decided 2026-12-09): the code, its link and QR, and any
-pushed number die together. One exception: once a code has been entered by someone
-signing up, that ask gets up to 15 minutes to finish sign-up and approve. The CLI
+**Asks live `askSeconds`** (300, 5 minutes, today; decided 2026-12-09, made server
+config 2026-12-24): the code, its link and QR, and any pushed number die together.
+One exception: once a code has been entered by someone signing up, that ask gets up
+to `signupAskSeconds` (900 today) to finish sign-up and approve. The CLI
 never expires an ask on its own clock: it polls until the token endpoint answers
 `expired_token`, and while a sign-up is under way `authorization_pending` carries an
 `expires_in` member with the time left, which the CLI's countdown follows (decided
@@ -217,7 +219,7 @@ RFC 8628 §6.1's guidance (decided 2026-12-21).
 
 ## Session credential
 
-- An OAuth access token (opaque, 10 minutes) and a refresh token, both
+- An OAuth access token (opaque, `accessTokenSeconds`, 600 today) and a refresh token, both
   **DPoP-bound (RFC 9449) to a key pair the CLI makes on the VM** (ES256; the
   private key never leaves the CLI's config directory). Refreshing needs a DPoP
   proof from the same key, which is "refreshable only by the holder of the VM's
@@ -250,6 +252,7 @@ RFC 8628 §6.1's guidance (decided 2026-12-21).
 | 9 | End session | `end` | DPoP |
 | 10 | Provider catalog | `doctor`, `status` | none |
 | 11 | Confirm cleared | `serve` | DPoP |
+| 12 | Broker config | every command, first; `serve` again as it expires | none |
 
 ## HTTP binding
 
@@ -273,7 +276,7 @@ Form body:
 | `client_id` | `passbroker-cli` |
 | `scope` | `session` |
 | `providers` | space-separated `gcp github`, or empty to use the org's defaults |
-| `grant_seconds` | requested grant, default 1800, at most 129600 (`400` `invalid_request` past it). Once the session binds, the approval offers no more than the session's `maxGrantSeconds`, and the granted `expiresAt` says what was given |
+| `grant_seconds` | requested grant; omitted, the broker's `defaultGrantSeconds`; past the config's `maxGrantSeconds`, `400` `invalid_request`. Once the session binds, the approval offers no more than the session's `maxGrantSeconds`, and the granted `expiresAt` says what was given |
 | `session_name` | the CLI's proposal |
 | `source` | the Source object as compact JSON |
 | `organization` | org slug, if `--org` or `.passbroker.yaml` set one |
@@ -285,7 +288,7 @@ Form body:
 
 Response `200` (RFC 8628 §3.2 plus extension members, which RFC 8628 allows):
 `device_code`, `user_code`, `verification_uri`, `verification_uri_complete`,
-`expires_in` (300), `interval` (5), and `number` (set whenever the request carried
+`expires_in` (`askSeconds`), `interval` (`pollIntervalSeconds`), and `number` (set whenever the request carried
 a `login_hint` or an attestation, whether or not a push goes out, so the response
 can't tell whether the hinted account exists, is suspended or takes pushes; empty
 otherwise; decided 2026-12-16, Q4), `session_id`, `session_name`.
@@ -325,10 +328,11 @@ resource:
 | `ask` | an ask settled | wakes a waiting `add`/`extend`/`status --wait` |
 | `revoked` | the session was revoked (reason, by whom, from which client; `reason` is `MEMBER_SUSPENDED` or `ORG_PAUSED`, with `helpUrl`, when an org action caused it) | clear every hook, confirm (operation 11), print, exit |
 
-A `: heartbeat` comment every 15 seconds. The client resumes with `Last-Event-ID`.
-If no byte arrives for 45 seconds, or the stream can't connect, `serve` falls back to
-operation 3 every 15 seconds; after 2 minutes with neither it fails closed (clears
-every hook) until one comes back (the grace period is policy, not contract).
+A `: heartbeat` comment every `heartbeatSeconds` (15 today). The client resumes
+with `Last-Event-ID`. If no byte arrives for `staleSeconds` (45), or the stream
+can't connect, `serve` falls back to operation 3 every `fallbackPollSeconds` (15);
+after `failClosedSeconds` (120) with neither it fails closed (clears every hook)
+until one comes back. All four come from operation 12.
 
 ### 5. `POST /session/v1/session/asks`
 
@@ -346,7 +350,7 @@ back `DECLINED` with `PAUSED_BY_ORG`.
 
 ### 6. `GET /session/v1/session/asks/{askId}`
 
-`{data: Ask}`. `?waitSeconds=N` (at most 30) long-polls until the state changes or
+`{data: Ask}`. `?waitSeconds=N` (at most the config's `maxWaitSeconds`, 30 today) long-polls until the state changes or
 the wait ends (decided 2026-12-21: lets `status --wait` work where SSE doesn't, with one
 call per 30 seconds instead of one per 5).
 
@@ -410,6 +414,39 @@ grant is still `GRANTED`. If no confirmation comes (the machine is gone, or `ser
 can't reach the broker), nothing here changes: `serve`'s own fail-closed rule has
 cleared the hooks within two minutes of losing the broker, and the person's side
 shows the revoke as not confirmed.
+
+### 12. `GET /session/v1/config`
+
+The broker's timings and limits, so none of them is compiled into a CLI and each
+can change without a release (decided by the Owner 2026-12-24, Q11). No auth, since
+`start` needs it before there's a session. `{data: Config}`, every value whole
+seconds, with today's defaults:
+
+| Field | Today | What it sets |
+|---|---|---|
+| `askSeconds` | 300 | how long an ask and its code live |
+| `signupAskSeconds` | 900 | an ask's life once its code starts a sign-up |
+| `pollIntervalSeconds` | 5 | operation 2's polling interval |
+| `defaultGrantSeconds` | 1800 | the grant when the CLI names none |
+| `maxGrantSeconds` | 129600 | the longest grant any session on this broker can get; a session's own `maxGrantSeconds` is at most this |
+| `accessTokenSeconds` | 600 | the session's access token |
+| `heartbeatSeconds`, `staleSeconds`, `fallbackPollSeconds`, `failClosedSeconds` | 15, 45, 15, 120 | operation 4's stream and `serve`'s fail-closed rule |
+| `maxWaitSeconds` | 30 | operation 6's longest `waitSeconds` |
+
+`Cache-Control: max-age` says how long a copy holds; this is also the first call any
+command makes, so `cli-too-old` and the version check surface here. A value carried
+by a more specific response wins over the config's: an ask's `expires_in` or
+`expiresAt`, `slow_down`, the token response's `expires_in`, the Session's
+`maxGrantSeconds`.
+
+**Held in memory, in native types.** The CLI parses the response once into its own
+types (Go `time.Duration`, never strings or raw numbers passed around), checks each
+against a sanity range compiled into the CLI (a missing or out-of-range value fails
+the call, exit `1`, so a broken broker can't switch off fail-closed), and keeps it
+in the process's memory only: never in the config directory, an environment
+variable, a flag or a file, so an agent or another process on the machine can't
+change it. `serve` refetches when its copy expires and keeps the last good one if
+that fails. The fake broker serves its own, set by its flags.
 
 ## Errors
 
@@ -554,6 +591,11 @@ length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
   `LOCAL` at 1 hour, and runners set `PASSBROKER_PLATFORM` to escape it. Answered:
   (b), decided by the Owner 2026-12-22. The person approving is the same either
   way, and an unmarked self-hosted runner would otherwise break a long run.
+- **Q11. Who sets the timings.** (a) The broker sends each value on the response
+  that needs it, as server config with today's numbers as defaults. (b) Only the
+  ask length and poll interval. (c) (a), plus a config call the CLI reads first.
+  Answered: (c), decided by the Owner 2026-12-24 (operation 12), the values held in
+  memory in native types so an agent or another process can't change them.
 
 ## Appendix: the Connect mapping not taken
 

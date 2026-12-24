@@ -99,6 +99,10 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
   platform, and `grant-too-long` past it. `--max-grant 12h`
   sets a lower maximum for every session, to play an Enterprise policy; nothing
   raises it past 36 hours. Tests step past a 36-hour grant with the fake clock.
+- Operation 12 (`/session/v1/config`) serves the same fields as the hosted broker
+  with today's defaults; `--ask-ttl`, `--token-ttl` and `--max-grant` set theirs, and
+  `--config <field>=<seconds>` sets any other, so tests can shorten fail-closed or
+  send an out-of-range value to check the CLI refuses it.
 - The `fake` provider (`passbroker start fake`) delivers through a token file at a
   path the test picks, so the adapter pipeline can be tested end to end with no
   provider CLI installed.
