@@ -1079,6 +1079,9 @@ type Grant struct {
 	// ExpiresAt How long the session can keep minting.
 	ExpiresAt time.Time `json:"expiresAt"`
 
+	// HelpURL With `revokedReason`: the matching problem `type` URI.
+	HelpURL *string `json:"helpUrl,omitempty"`
+
 	// Identity The provider account the grant acts as. Display only.
 	//
 	// Examples: alex@example.com
@@ -1158,7 +1161,7 @@ type NewAskProvider struct {
 	Provider ProviderID `json:"provider"`
 }
 
-// OAuth2AccessToken For gcp, github, entra and databricks.
+// OAuth2AccessToken For gcp, github, azure and databricks.
 type OAuth2AccessToken struct {
 	AccessToken string                `json:"accessToken"`
 	ExpiresAt   time.Time             `json:"expiresAt"`
@@ -1256,7 +1259,7 @@ type Problem struct {
 	// Errors `validation-error`, and `idempotency-key-malformed` with a `header`.
 	Errors *[]ProblemError `json:"errors,omitempty"`
 
-	// HelpURL `grant-not-active` with a `revokedReason`.
+	// HelpURL `grant-not-active` and `session-over`, with a `revokedReason`.
 	HelpURL *string `json:"helpUrl,omitempty"`
 
 	// Instance The `Passbroker-Request-Id`, as `urn:uuid:<id>`.
@@ -1275,7 +1278,8 @@ type Problem struct {
 	// `grant-too-long`, `provider-refused`.
 	Provider *ProviderID `json:"provider,omitempty"`
 
-	// RevokedReason `grant-not-active`: the grant's, when it has one.
+	// RevokedReason `grant-not-active`: the grant's, when it has one. `session-over`: the
+	// session's, when it has one.
 	RevokedReason *RefusalReason `json:"revokedReason,omitempty"`
 
 	// Status The HTTP status code.
@@ -1414,8 +1418,11 @@ type Session struct {
 	EndedAt *time.Time `json:"endedAt,omitempty"`
 
 	// Grants At most one grant per provider.
-	Grants []Grant            `json:"grants"`
-	ID     openapi_types.UUID `json:"id"`
+	Grants []Grant `json:"grants"`
+
+	// HelpURL With `revokedReason`: the matching problem `type` URI.
+	HelpURL *string            `json:"helpUrl,omitempty"`
+	ID      openapi_types.UUID `json:"id"`
 
 	// MaxGrantSeconds The longest grant this session can ask for. Set once approved.
 	MaxGrantSeconds *int `json:"maxGrantSeconds,omitempty"`
@@ -1425,13 +1432,21 @@ type Session struct {
 	// Examples: brave-otter
 	Name string `json:"name"`
 
+	// NotAllowed The providers the organization doesn't allow, by id, connected or not.
+	// Empty before approval, and when it allows every provider.
+	NotAllowed []ProviderID `json:"notAllowed"`
+
 	// Organization Left out until the session is bound.
 	Organization *Organization `json:"organization,omitempty"`
 
 	// Requestable The providers the approver has connected and the organization allows,
 	// by id. Empty before approval.
 	Requestable []ProviderID `json:"requestable"`
-	Sample      bool         `json:"sample"`
+
+	// RevokedReason Set when an organization action revoked the session: `MEMBER_SUSPENDED`
+	// or `ORG_PAUSED`, as the `revoked` event's `reason`. Left out otherwise.
+	RevokedReason *RefusalReason `json:"revokedReason,omitempty"`
+	Sample        bool           `json:"sample"`
 
 	// Source What the CLI detected, as the machine reports it. The broker adds the
 	// caller's IP and rough location itself; the CLI never sends them.

@@ -390,6 +390,10 @@ session brave-otter (claude, lolay/agent-images) in acme · ends 14:32
   ⊘ not-allowed        databricks   not allowed in acme
 ```
 
+`requestable` is the Session's `requestable` and `not-allowed` its `notAllowed`
+([session-v1.md](session-v1.md) operation 3). The provider catalog is the same for
+everyone, so it can't say what an organization allows.
+
 `·` joins the marks table as `requestable` (grey) (decided 2026-12-21).
 
 ### F8. Refused

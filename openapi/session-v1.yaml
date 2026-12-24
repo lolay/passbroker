@@ -369,6 +369,10 @@ paths:
       description: |
         Operation 3. A singleton: the credential names the session. The poll
         fallback sends `If-None-Match` and gets `304` when nothing changed.
+
+        It says why access stopped, as the event stream does: `revokedReason` and
+        `helpUrl` on a grant or on the session an organization action revoked, and
+        on the `session-over` problem when that is the answer for such a session.
       parameters:
         - $ref: "#/components/parameters/UserAgent"
         - $ref: "#/components/parameters/DpopProof"
@@ -1041,7 +1045,9 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     ProblemSessionOver:
-      description: "`session-over`."
+      description: |
+        `session-over`, with `revokedReason` and `helpUrl` once an organization
+        action has revoked the session.
       headers:
         Passbroker-Contract:
           $ref: "#/components/headers/PassbrokerContract"
@@ -1233,6 +1239,7 @@ components:
         - createdAt
         - grants
         - requestable
+        - notAllowed
         - webUrl
       properties:
         id:
@@ -1298,6 +1305,25 @@ components:
             by id. Empty before approval.
           items:
             $ref: "#/components/schemas/ProviderId"
+        notAllowed:
+          type: array
+          readOnly: true
+          description: |
+            The providers the organization doesn't allow, by id, connected or not.
+            Empty before approval, and when it allows every provider.
+          items:
+            $ref: "#/components/schemas/ProviderId"
+        revokedReason:
+          $ref: "#/components/schemas/RefusalReason"
+          readOnly: true
+          description: |
+            Set when an organization action revoked the session: `MEMBER_SUSPENDED`
+            or `ORG_PAUSED`, as the `revoked` event's `reason`. Left out otherwise.
+        helpUrl:
+          type: string
+          format: uri
+          readOnly: true
+          description: "With `revokedReason`: the matching problem `type` URI."
         webUrl:
           type: string
           format: uri
@@ -1351,6 +1377,11 @@ components:
           description: |
             Set when an organization action revoked the grant: `PAUSED_BY_ORG`,
             `ORG_PAUSED` or `MEMBER_SUSPENDED`. Left out otherwise.
+        helpUrl:
+          type: string
+          format: uri
+          readOnly: true
+          description: "With `revokedReason`: the matching problem `type` URI."
         clearedAt:
           type: string
           format: date-time
@@ -1633,7 +1664,7 @@ components:
 
     OAuth2AccessToken:
       type: object
-      description: For gcp, github, entra and databricks.
+      description: For gcp, github, azure and databricks.
       required: [provider, kind, accessToken, expiresAt, renewAfter]
       properties:
         provider:
@@ -1977,12 +2008,14 @@ components:
         revokedReason:
           $ref: "#/components/schemas/RefusalReason"
           readOnly: true
-          description: "`grant-not-active`: the grant's, when it has one."
+          description: |
+            `grant-not-active`: the grant's, when it has one. `session-over`: the
+            session's, when it has one.
         helpUrl:
           type: string
           format: uri
           readOnly: true
-          description: "`grant-not-active` with a `revokedReason`."
+          description: "`grant-not-active` and `session-over`, with a `revokedReason`."
         maxGrantSeconds:
           type: integer
           readOnly: true

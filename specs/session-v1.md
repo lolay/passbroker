@@ -79,7 +79,7 @@ confirmed by the broker), `state` (`PENDING`, `ACTIVE`, `ENDED`, `REVOKED`,
 `DENIED`, `EXPIRED`), `organization` (`{slug, name}`), `approver` (`{accountId,
 email, displayName}`, set once approved), `source` (below), `attested` (bool),
 `sample` (bool), `maxGrantSeconds` (the longest grant this session can ask for,
-"Grant length" below; set once approved), `createdAt`, `endedAt`, `clearedAt` (when `serve` confirmed it cleared every hook after a revoke, operation 11; empty until then), `grants[]`, `requestable[]`, `webUrl`
+"Grant length" below; set once approved), `createdAt`, `endedAt`, `clearedAt` (when `serve` confirmed it cleared every hook after a revoke, operation 11; empty until then), `grants[]`, `requestable[]`, `notAllowed[]`, `revokedReason` and `helpUrl` (when an organization action revoked the session), `webUrl`
 (`https://app.passbroker.io/acme/sessions/brave-otter`).
 
 **Source**: what the CLI detected: `platform` (`CLAUDE`, `CODEX`, `CURSOR`,
@@ -97,7 +97,7 @@ where the branch is often the quickest tell.
 **Grant**: one provider on one session: `provider` (`gcp`), `state` (`GRANTED`,
 `REVOKED`, `LAPSED`), `origin` (`ASKED` or `ADDED_BY_PERSON`, the CLI's `added`),
 `identity` (the provider account the grant acts as, `alex@example.com`, display only: a person may hold several connections to one provider and the approval picks one; added 2026-12-10), `connectionKind` (`OAUTH` or `API_TOKEN`; an API-token grant hands the session the
-token itself, and the CLI says so), `expiresAt`, `revokedReason`, `clearedAt` (when `serve` confirmed it cleared this provider's hooks after a revoke, operation 11; empty until then). `grants[]` holds at most one grant per provider. A person can remove a revoked or lapsed grant from the session, and it then drops out of `grants[]`, so a later add can grant that provider again, from the same connection or another. An `ADD` ask for a provider whose grant is revoked or lapsed is allowed too: approving it replaces that grant (added 2026-12-10).
+token itself, and the CLI says so), `expiresAt`, `revokedReason`, `helpUrl` (with `revokedReason`), `clearedAt` (when `serve` confirmed it cleared this provider's hooks after a revoke, operation 11; empty until then). `grants[]` holds at most one grant per provider. A person can remove a revoked or lapsed grant from the session, and it then drops out of `grants[]`, so a later add can grant that provider again, from the same connection or another. An `ADD` ask for a provider whose grant is revoked or lapsed is allowed too: approving it replaces that grant (added 2026-12-10).
 
 **Ask**: one pending question to the person: the first one on start, and one per
 `add` or `extend`. Fields: `id`, `kind` (`START`, `ADD`, `EXTEND`), `state`
@@ -120,6 +120,10 @@ can differ from what was asked.
 
 **Requestable**: the providers the approver has connected and the org allows,
 by id only, so `status` can say what `add` could get. Empty before approval.
+
+**Not allowed**: `notAllowed`, the providers the org doesn't allow, by id only,
+connected or not, so `status` can say `add` won't get them (Q14). Empty before
+approval, and when the org allows every provider.
 
 **Grant length** (decided 2026-12-21). A grant is how long the session can keep
 minting, not the life of any one token. It defaults to the broker's
@@ -211,7 +215,8 @@ enters the code (or the session binds by attestation) in a refused org, the ask 
 at once and polling returns `access_denied` with the reason. A pushed hint for a
 suspended member sends no push. A revoke caused by a member suspend or an org pause
 carries the reason too (operation 4's `revoked` event), and a provider pause revokes
-that grant with `revokedReason: PAUSED_BY_ORG`.
+that grant with `revokedReason: PAUSED_BY_ORG`. Operation 3 carries the same reason
+and `helpUrl`, so a CLI whose stream is down still learns why (Q15).
 
 Codes: `number` is 10 to 99, fresh per ask, never repeated among one person's open
 asks. `userCode`
@@ -327,6 +332,12 @@ The caller's own session (a singleton: the credential names it). `200` with
 `{data: Session, meta: {}}`, `ETag`. The poll fallback sends `If-None-Match` and
 gets `304` when nothing changed.
 
+It says why access stopped, as the stream does (Q15). A grant an organization action
+revoked has `revokedReason` and `helpUrl`. A session an organization action revoked
+has the `revoked` event's `reason` as `revokedReason`, and its `helpUrl`: on the
+Session, and on the `session-over` problem when a call answers that instead. A
+person's own revoke has neither.
+
 ### 4. `GET /session/v1/session/events`
 
 `text/event-stream`. Events, each `data:` a JSON object with `type` and the changed
@@ -389,7 +400,7 @@ Returns a token in the provider's shape, from the person's stored connection:
   "renewAfter": "2026-12-09T14:22:00.000000Z"}, "meta": {}}
 ```
 
-Kinds: `OAUTH2_ACCESS_TOKEN` (gcp, github, entra, databricks), `AWS_CREDENTIALS`
+Kinds: `OAUTH2_ACCESS_TOKEN` (gcp, github, azure, databricks), `AWS_CREDENTIALS`
 (`accessKeyId`, `secretAccessKey`, `sessionToken`), `API_TOKEN` (`token`, no expiry).
 `renewAfter` is when `serve` should mint again (80% of the token's life). No
 `Idempotency-Key`: a second mint is a second short-lived token, which is harmless,
@@ -481,7 +492,7 @@ What the sections above leave open, settled when the OpenAPI document was writte
   (`GRANTED`, `ADDED`) and `expiresAt` (nothing granted), and `userCode` and the
   verification URIs on an `ADD` or `EXTEND` ask. A string this spec calls empty is
   `""` (`number`, `repository`, `ref`, `commit`), and a list with nothing in it is
-  `[]` (`grants`, `requestable`, an ask's `results` until it settles).
+  `[]` (`grants`, `requestable`, `notAllowed`, an ask's `results` until it settles).
 - `access_denied` carries `organization` (`{slug, name}`) only with an `end_reason`
   of `ORG_SUSPENDED`, `ORG_PAUSED` or `MEMBER_SUSPENDED`, and only once the session
   is bound (the person entered the code, or an attestation bound it) by someone who
@@ -491,7 +502,9 @@ What the sections above leave open, settled when the OpenAPI document was writte
   mismatch, nor for an `organization` or `login_hint` the request only named; the
   device authorization answers the same for every organization and hint (Q13).
 - A grant's `revokedReason` is set only when an organization action revoked it
-  (`PAUSED_BY_ORG`, `ORG_PAUSED`, `MEMBER_SUSPENDED`).
+  (`PAUSED_BY_ORG`, `ORG_PAUSED`, `MEMBER_SUSPENDED`), and the Session's only when
+  one revoked the session (`ORG_PAUSED`, `MEMBER_SUSPENDED`). Each comes with its
+  `helpUrl`.
 - `session_name` is 1 to 48 lower-case letters, digits and inner hyphens. Ask ids
   and `Passbroker-Request-Id` are UUIDv4, and a problem's `instance` is
   `urn:uuid:<request id>`. Timestamps are RFC 3339 in UTC with `Z`.
@@ -574,7 +587,8 @@ A problem has `type`, `title`, `status` and `instance`, `detail` when there's
 something to say, and these members for what the CLI prints: `minimumCli`
 (`cli-too-old`); `provider` (`provider-unknown`, `grant-not-active`,
 `grant-not-revoked`, `grant-too-long`, `provider-refused`); `revokedReason` and
-`helpUrl` (`grant-not-active`); `maxGrantSeconds` (`grant-too-long`); `askId` and
+`helpUrl` (`grant-not-active`, and `session-over` once an organization action has
+revoked the session); `maxGrantSeconds` (`grant-too-long`); `askId` and
 `number` (`ask-pending`); and `errors`, each `{detail}` with one of `pointer`,
 `parameter` or `header` (`validation-error`, `idempotency-key-malformed`).
 
@@ -651,7 +665,7 @@ poll fallback's `304`, strict decoding (unknown member gives `422`), every
 problem slug above, and each refusal: a `START` that binds in a refused org ends at
 once with its `endReason`, operation 5 fails up front, a mixed ask declines the
 paused provider with `PAUSED_BY_ORG`, and a pause or suspend sends `revoked` with its
-reason. The `Person` interface gains the hooks to cause them (suspend a member,
+reason, which operation 3 then carries too. The `Person` interface gains the hooks to cause them (suspend a member,
 pause a provider or every provider, suspend the org, each with its undo), and one
 to make a provider refuse to mint, for `provider-refused`. It also covers grant
 length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
@@ -719,6 +733,18 @@ length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
   only once the session is bound (Recommended): cli.md F8 needs the name, and no
   Session is returned. (b) F8 says "your organization" when the CLI wasn't told
   one. Answered: (a), 2026-12-24, confirmed with the merge of the OpenAPI document.
+
+- **Q14. How `status` knows what the organization doesn't allow.** (a) `notAllowed`
+  on the Session, by id, once approved (Recommended): cli.md F7 shows it for a
+  provider nobody asked for. (b) Only from an ask's `NOT_ALLOWED_BY_ORG` results,
+  which name just the providers asked for. Neither the catalog, the same for
+  everyone, nor `requestable`, which also leaves out what isn't connected, can say.
+  Answered: (a), 2026-12-24.
+
+- **Q15. Why access stopped, with the stream down.** (a) Operation 3 carries the
+  `revoked` event's reason and `helpUrl`: `revokedReason` and `helpUrl` on the
+  Session and its grants, and on the `session-over` problem (Recommended). (b) Only
+  the stream says why. Answered: (a), 2026-12-24. Who revoked stays on the event.
 
 ## Appendix: the Connect mapping not taken
 
