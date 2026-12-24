@@ -1,6 +1,7 @@
 # passbroker CLI
 
-Status: draft, 2026-12-10; Q1 answered and refusals (F8, exit `5`) added 2026-12-10. Owner: needed, review.
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Nothing is built
+yet: the commands arrive from roadmap m2.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the
 person's identity at each provider for a short, approved, revocable grant. It speaks
@@ -8,9 +9,10 @@ person's identity at each provider for a short, approved, revocable grant. It sp
 stands in for the broker while the commercial service is built.
 
 This spec is the product's CLI design notes (their decisions through 2026-12-09)
-turned into a build contract. It
-decides what the notes left open and marks those `(decided here)`. It doesn't
-reopen what they settled.
+turned into a build contract. It decided what the notes left open and gives the
+date: the Owner approved those with this spec on 2026-12-21, and confirmed the
+contract calls it shares with session/v1 on 2026-12-16. It doesn't reopen what the
+notes settled.
 
 ## Principles
 
@@ -29,19 +31,22 @@ reopen what they settled.
   `kubectl` and the SDKs act as the person. No `exec`, no `shell`, no `env` to
   source.
 - **Someone else's login is never touched.** That provider is declined with the fix.
+  A login a Passbroker session left behind isn't someone else's: the CLI replaces it
+  (F4).
 - **Fail closed, clean up always.** `end` is idempotent and works offline.
 
 ## Commands
 
 ```
 passbroker status  [--wait] [--json]
-passbroker start   [provider...] [--for 30m] [--org acme] [--name brave-otter] [--no-wait] [--no-qr] [--json]
+passbroker start   [provider...] [--for 30m] [--org acme] [--name brave-otter] [--no-wait] [--no-qr] [--qr-file qr.png] [--json]
 passbroker add     <provider...> [--for 30m] [--no-wait] [--json]
 passbroker extend  [provider...] [--for 30m] [--no-wait] [--json]
 passbroker end     [--json]
 passbroker token   <provider> [--for-hook git|kube]
 passbroker doctor  [--json]
-passbroker try     [--no-qr] [--json]
+passbroker config  [--refresh] [--json]
+passbroker try     [--no-qr] [--qr-file qr.png] [--json]
 passbroker help    [command | agents | providers]
 passbroker completion <bash|zsh|fish|powershell>
 passbroker man
@@ -54,6 +59,30 @@ config goes"). Providers are positional and lower-case catalog ids (`gcp`,
 `aws`, `azure`, `github`, `databricks`, `kubernetes`, ...). Because fang adds `help`,
 `completion` and `man`, no provider may take those names.
 
+**`--for`** sets the grant: how long the session can keep getting fresh tokens, not
+the life of any one token (`serve` renews those inside it). It takes a Go duration
+(`30m`, `2h`, `36h`). The default is `grant:` in `.passbroker.yaml`, else the
+broker's `defaultGrantSeconds` (30 minutes today; session/v1 operation 12).
+A grant can be up to 36 hours on Free and Pro, so one long unattended run asks once,
+up front: `passbroker start gcp --for 36h`. Past that it takes an `extend`. On
+Enterprise the organization's policy sets the maximum. A `local` session (no
+agent platform detected, source platform `LOCAL`) gets the same maximum
+([session-v1.md](session-v1.md) "Grant length" and Q10,
+decided 2026-12-21). More than the broker's `maxGrantSeconds` (36 hours today) is a
+usage error before the ask goes out (exit `3`); more than the session's own maximum gets `grant-too-long`, which names it
+(exit `3`). Before the session binds, the CLI can't know the organization's
+maximum: the approval offers no more than it, and the result block's `until` says
+what was granted. The person can shorten a grant in the approval.
+
+A provider's own session length can end access sooner, whatever the grant says:
+Google Cloud session control (at most 24 hours, unless the Workspace admin exempts
+Passbroker) and IAM Identity Center's session duration (8 hours by default) both
+do. The CLI reports that as the provider's error, not a Passbroker one: `token`
+and `serve` print `gcp: Google refused a new token: <the provider's error>` with the
+provider's setting to check (`passbroker help providers` names it), and `token`
+exits `1`. `help agents` tells an agent planning a run past 8 hours to check these
+first.
+
 **Removed in the design notes; do not bring back:** `login`, `request`, `setup`, `wait`,
 `revoke`, `logout`, `restore`, `shell`, `exec`, `put`, `env`, `mcp`, `tray`,
 `sessions`, `--force`, `--transport`. (`put` and `env` return with results
@@ -62,7 +91,7 @@ locations, a later milestone.)
 ### `status`
 
 What this machine has and could get. With no session it makes no broker call
-(decided here): it reports platform detection, what the platform provides, and
+(decided 2026-12-21): it reports platform detection, what the platform provides, and
 `no session; run passbroker start <provider>`. With a session it reads the session
 from the broker and shows every provider as `granted` (with expiry),
 `platform-provided`, `pending`, `requestable` or `not-allowed`; while the START ask is
@@ -118,7 +147,8 @@ no session: `no session; run passbroker start aws`.
 ### `extend`
 
 Asks to extend every grant, or the named ones, by `--for` from now: a push to the
-person's phone, approved like `add`. The phone also offers Extend on its own, 5 minutes before a
+person's phone, approved like `add`, up to the same maximum as `--for` on `start`
+(each extend counts from now). The phone also offers Extend on its own, 5 minutes before a
 grant ends (an hour before, for grants over 4 hours); that path needs no CLI call.
 
 ### `end`
@@ -138,11 +168,13 @@ It reads `serve`'s cache over the local socket and only calls the broker on a mi
 Formats: `gcp`, `github`, `azure`, `databricks` print the bare access token; `aws`
 prints the `credential_process` JSON (`Version: 1`); `kubernetes` prints an
 `ExecCredential`. `--for-hook git` and `--for-hook kube` select the helper
-protocols (decided here; the adapters write these flags into the tools' config).
+protocols (decided 2026-12-21; the adapters write these flags into the tools' config).
 
 ### `doctor`
 
-A triage-style board (`[✓] [!] [✗] [ℹ]`): binary version and update, platform
+A triage-style board (`[✓] [!] [✗] [ℹ]`): binary version and update, the broker's
+session/v1 version and whether this CLI fits it ([session-v1.md](session-v1.md)
+"Which CLI works with which broker"), platform
 detection and attestation, broker reachable and clock skew under 60s, state
 directory permissions, `serve` alive and its socket, each installed hook pointing at
 this binary, other people's logins, and leftovers from a session that never ended
@@ -158,6 +190,17 @@ line the agent can relay: `api.passbroker.io isn't reachable from this environme
 add it to the environment's allowed domains`, and exits `1`. `doctor` checks the
 broker and each provider host the platform's adapters use, the same way (decided
 2026-12-10).
+
+### `config`
+
+Prints the broker's config (session-v1 operation 12) as this machine holds it: each
+field in a readable duration (`ask 5m`, `fail closed 2m`), where it came from
+(`serve`, or fetched for this command), and when the copy expires. `--refresh` makes
+`serve` refetch from the broker now instead of waiting for its copy to expire, then
+prints the new values; with no `serve` running it just fetches. Rarely needed (added
+by the Owner 2026-12-24): a person or an agent would reach for it only after a
+broker-side change they were told about. It sets nothing: there's no flag, file or
+variable that changes a value, and the only source stays the broker.
 
 ### `try`
 
@@ -176,13 +219,15 @@ a prompt that runs it.
 
 `passbroker help agents` prints the agent guide (the same text as the plugin's
 skill). `passbroker help providers` prints the catalog with each provider's
-delivery and what it writes. Both are cobra help topics, not commands.
+delivery, what it writes, and any setting of the provider's that can end a grant
+sooner (Google Cloud session control, IAM Identity Center's session duration). Both are cobra help topics, not commands.
 
 ## Flows (the terminal "screens")
 
 The mock output below is the contract for golden tests. Marks are one column wide,
 never emoji: `⠋` asking (cyan), `✓` granted (green), `+` added (green), `–`
-platform-provided (grey), `⊘` declined (grey), `✗` failed or revoked (red).
+platform-provided (grey), `⊘` declined (grey), `↺` replaced a Passbroker leftover
+(grey), `✗` failed or revoked (red).
 
 ### F1. First start, on a terminal
 
@@ -219,6 +264,12 @@ account (push path) the right-hand text leads with `Sent to your phone: pick 42`
 and the code lines follow. `--no-qr` drops the QR; it's never printed when stdout
 isn't a terminal.
 
+`--qr-file <path>` also writes the QR as a PNG of the link to that path, for an
+agent whose chat can show an image (decided by the Owner 2026-12-24, Q5). It's off by
+default: a person at a terminal gets the inline QR above, and the agent guide tells
+agents to pass the flag. The CLI deletes the file when the ask ends (approved,
+cancelled, expired) and won't overwrite a file it didn't write (exit `3`).
+
 ### F2. Agent start, output only at exit
 
 ```text
@@ -227,6 +278,8 @@ passbroker · session brave-otter (claude, lolay/agent-images)
 Approve: https://app.passbroker.io/a/K7QX9P2M (or enter K7QX-9P2M in the Passbroker app)
 Next: passbroker status --wait
 ```
+
+With `--qr-file`, a line `QR: /tmp/passbroker-qr.png` follows the approve line.
 
 Exit `0` with the ask open. The agent relays the link (or calls the hosted
 connector's `approve` tool), then:
@@ -273,6 +326,27 @@ Decided before the ask is sent: that provider is left out of the ask, sent as a
 `local_declines` entry so the approval screen shows it greyed with the reason, and
 reported, so the person isn't asked for something the CLI won't install.
 
+A sign-in Passbroker made is not someone else's, whoever approved it (decided by the
+Owner 2026-12-24). The CLI knows its own by the marker each adapter writes into the
+tool's config: the Passbroker-named gcloud configuration, a git or gh helper that
+runs `passbroker`, the `passbroker` AWS profile, a kubeconfig `exec` user that runs
+`passbroker`. Not by the manifest alone, since an ephemeral machine may have lost
+the config directory that wrote it. When the session that wrote it is the live one
+in this config directory, `start` names it, as a second `start` always does.
+Otherwise it's a leftover (an `end` that never ran, a lost config directory, an
+earlier person on a shared machine): the CLI signs it out, restoring the prior
+values from that session's `written.json` when it can find it and removing only
+Passbroker's entries when it can't, puts the provider in the ask as usual, and
+reports it:
+
+```text
+  ↺ replaced    gcp      a previous Passbroker sign-in (sam@example.com, session quiet-heron)
+```
+
+The leftover's tokens are short-lived and its session has ended or lost the key it
+mints with, so signing it out takes nothing live from anyone. Only a sign-in
+with no Passbroker marker is declined.
+
 ### F5. Add, extend, end
 
 ```text
@@ -316,7 +390,7 @@ session brave-otter (claude, lolay/agent-images) in acme · ends 14:32
   ⊘ not-allowed        databricks   not allowed in acme
 ```
 
-`·` joins the marks table as `requestable` (grey) (decided here).
+`·` joins the marks table as `requestable` (grey) (decided 2026-12-21).
 
 ### F8. Refused
 
@@ -350,9 +424,9 @@ a reason (F6), so the session's terminal says why access stopped.
 | Code | Meaning | Commands |
 |---|---|---|
 | `0` | At least one provider granted or already provided; a sample approved (`try`); or the command did its job | all |
-| `1` | No answer: ask expired, broker unreachable, session invalid | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
+| `1` | No answer: ask expired, broker unreachable or older than this CLI needs, session invalid, or (for `token`) the provider refused a new token | `start`, `try`, `add`, `extend`, `status --wait`, `token`, `config` |
 | `2` | The ask settled but nothing was granted (for `try`: denied) | `start`, `try`, `add`, `extend`, `status --wait` |
-| `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml` (decided here, matching triage) | all |
+| `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml`, a grant past the maximum (decided 2026-12-21, matching triage), a CLI older than the broker accepts (`cli-too-old`) | all |
 | `4` | `doctor` found a failure (`[✗]`); warnings alone exit `0` | `doctor` |
 | `5` | Refused: the broker won't accept asks for this reason (an organization or member refusal, or every provider asked for paused; F8). Retrying won't help; tell the person (decided 2026-12-10) | `start`, `try`, `add`, `extend`, `status --wait` |
 | `130` | Interrupted | all |
@@ -364,7 +438,7 @@ a reason (F6), so the session's terminal says why access stopped.
 - **stdout is for data, stderr is for people.** Human lines (asks, spinners, result
   blocks) go to stderr; `--json` writes one JSON document to stdout and nothing else;
   `token` writes only the token. An agent can always capture stdout safely.
-- **`--json`** on `start`, `add`, `extend`, `status`, `end`, `doctor`, `try`. Keys are
+- **`--json`** on `start`, `add`, `extend`, `status`, `end`, `doctor`, `config`, `try`. Keys are
   lowerCamel, fixed order (a golden test locks it, as triage's `TestJSON_KeyOrder`):
 
   ```json
@@ -377,10 +451,14 @@ a reason (F6), so the session's terminal says why access stopped.
     {"provider": "gcp", "result": "GRANTED", "reason": "", "expiresAt": "2026-12-09T14:32:00Z", "next": ""}]}
   ```
 
-  With `--no-wait` the `ask` is present and `providers` shows `PENDING`. A refused
+  With `--no-wait` the `ask` is present and `providers` shows `PENDING`. With
+  `--qr-file`, `ask` adds `"qrFile"`, the absolute path. A refused
   or mismatched ask adds `"endReason"` and `"helpUrl"` to `ask`, and a paused
   provider's entry has `"reason": "PAUSED_BY_ORG"` and its `helpUrl`.
 - **`--quiet`** drops everything but errors and the final one-line summary.
+- **`--verbose`** adds debug lines on stderr: the broker URL, each call's
+  `Passbroker-Request-Id`, the platform detected, and the locale and where it came
+  from (Language). Never a token; it goes through `redact` like every other line.
 - **Version**: `passbroker 0.3.1+abc1234 (412)`, baked by `-ldflags -X`
   (ghx's `buildinfo`).
 - **Errors name the fix**: `gcp not granted; run passbroker add gcp`.
@@ -446,7 +524,7 @@ message bundles.
 
 The CLI writes each tool's config where that tool looks by default, honoring the
 tool's own environment variable when it's set, and a flag overrides both
-(decided here). The flags work on `start` and `add`; the locations used are saved in
+(decided 2026-12-21). The flags work on `start` and `add`; the locations used are saved in
 `session.json`, so `serve` and `end` need no flags.
 
 | Tool | Flag | Default |
@@ -465,11 +543,11 @@ tool's own environment variable when it's set, and a flag overrides both
 ```yaml
 org: acme               # optional
 providers: [gcp, github]
-grant: 2h               # optional; default 30m
+grant: 2h               # optional; default 30m, up to the maximum (`--for`)
 ```
 
 A request, not a grant. Found in the current directory or the nearest parent
-inside the same git repo (decided here; triage reads only the cwd, but an agent's
+inside the same git repo (decided 2026-12-21; triage reads only the cwd, but an agent's
 cwd is often a subdirectory). Unknown keys are a usage error (exit `3`). JSON Schema
 published at `schema/passbroker.schema.json`.
 
@@ -489,14 +567,14 @@ published at `schema/passbroker.schema.json`.
 ## `serve`
 
 Headless, started detached by `start` (and by `add` if it died), stopped by `end`,
-exits on its own when the last grant ends. Four jobs:
+exits on its own when the last grant ends. Five jobs:
 
 1. **Finish the start.** While the START ask is open, poll session-v1 operation 2
    with the device code from `session.json`, write the tokens there when it settles,
    and tell a waiting `start` or `status --wait` over the socket. So `start --no-wait`
    can exit and `status --wait` picks the wait up; a `serve` restarted mid-ask carries
    on from `session.json`. Ctrl-C in `start` cancels the ask (operation 7's device-code
-   path) and stops `serve` (decided here).
+   path) and stops `serve` (decided 2026-12-16, session-v1 Q3).
 2. **Answer** local hooks over its socket (`token`) and the metadata emulators it
    runs on loopback when a provider uses one (GCE metadata for gcp on runners that
    already have a metadata server, AWS container credentials, Azure managed
@@ -506,14 +584,24 @@ exits on its own when the last grant ends. Four jobs:
    fallback, and on a revoke clear the affected hooks within a second, confirm it
    to the broker (operation 11, so the person's screen moves from Revoking to
    Revoked), print the reason, and exit when nothing is left.
+5. **Hold the broker's config** (session-v1 operation 12) for the session. `serve`
+   fetches it from the broker itself at startup and again when its copy expires,
+   and answers the other commands over its socket, so a run of `status`, `add`,
+   `extend` and `token` makes no config call of its own. A command with no `serve`
+   running (`start` before it launches `serve`, `doctor` or `status` with no
+   session) fetches it once for that process. Only `serve` uses the
+   security-relevant fields (the stream timings and `failClosedSeconds`), and it
+   never takes them from anyone but the broker; the short commands use only
+   defaults and pre-checks the broker enforces again anyway.
 
-Fails closed: two minutes with neither stream nor poll clears every hook until one
-comes back.
+Fails closed: `failClosedSeconds` (two minutes today) with neither stream nor poll
+clears every hook until one comes back.
 
 ## Adapters
 
 One package per delivery under `internal/adapter/`, each with `Install(grant)`,
-`Refresh(token)`, `Clear()`, and a check for an existing foreign login. Order of
+`Refresh(token)`, `Clear()`, and a check for an existing login that tells a
+foreign one (declined) from a Passbroker leftover (replaced, F4). Order of
 work follows the roadmap:
 
 | Adapter | Providers | Writes |
@@ -538,10 +626,13 @@ The plugin lives in this repo, which is its own marketplace
 
 - **Skill** `skills/passbroker/SKILL.md`: the agent guide, the same text as
   `passbroker help agents`. Status first; `start` or `add` with `--no-wait`; relay
-  the approve link (or the number, on a push) or call the connector's `approve`; `status --wait`; use what was
+  the approve link (or the number, on a push) or call the connector's `approve`; when
+  the harness can show the person an image, pass `--qr-file` and show that PNG
+  beside the link, never in place of it; `status --wait`; use what was
   granted and say what was declined; `add` instead of working around a missing
-  grant; `extend` before a long step; on exit `5` stop asking, tell the person the
-  printed reason and link, and don't retry with another command or account; never
+  grant; for a long unattended run, ask for the whole length up front with `--for`
+  (up to 36 hours), then `extend` before it runs out; on exit `5` stop asking, tell
+  the person the printed reason and link, and don't retry with another command or account; never
   print or commit a token.
 - **Hooks** `hooks/hooks.json`: `SessionStart` (is `passbroker` installed, is a
   session live); `PostToolUse` on Bash (spot a
@@ -618,3 +709,13 @@ something needs one binary alone and `build` won't do.
   sets it per Claude Code session (Recommended). (b) Sessions keyed by the current
   git worktree automatically. Answered 2026-12-09: neither; one session per machine
   user, with `--config-dir` to move the directory.
+- **Q4. The longest `--for`.** (a) 36 hours on Free and Pro, the organization's
+  policy on Enterprise, a `local` session the same; past that, `extend`
+  (Recommended). (b) 24 hours, as the design notes had it. Answered: (a), decided by
+  the Owner 2026-12-21 ([session-v1.md](session-v1.md) Q8).
+- **Q5. A QR an agent can show.** In an agent stdout isn't a terminal, so no inline
+  QR. (a) A QR image as a PNG file the agent shows beside the link (Recommended).
+  (b) The broker serves the image at a URL to embed, which many chats won't load.
+  (c) The link only. Answered: (a), decided by the Owner 2026-12-24, behind
+  `--qr-file` so a person at a terminal keeps the inline QR by default; the hosted
+  connector's `approve` returns the same QR as an MCP image.

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="64" viewBox="0 0 360 64" role="img" aria-label="Passbroker">
+  <rect width="64" height="64" rx="14" fill="#14161b"/>
+  <g transform="translate(8 8) scale(2)"><path d="M2.5 5.5h19v4.5a2 2 0 0 0 0 4v4.5H2.5v-4.5a2 2 0 0 0 0-4z" fill="#c6f24e"/><path d="M12 7.9a2.3 2.3 0 0 1 1.25 4.23l.7 3.67h-3.9l.7-3.67A2.3 2.3 0 0 1 12 7.9z" fill="#14161b"/></g>
+  <text x="84" y="47" fill="#ecebef" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="44" font-weight="700" letter-spacing="-0.44">Passbroker</text>
+</svg>

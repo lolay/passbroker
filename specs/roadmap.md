@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: draft, 2026-12-10; the launchable bar added 2026-12-10. Next: the Owner's review of the design specs (m1). Owner: needed, review.
+Status: approved 2026-12-24 (the Owner's review). m1 is done; next is m2. Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -15,8 +15,10 @@ side's plan. Both repos use the same handoff ids.
 
 ```mermaid
 flowchart LR
-    m1[m1 Design specs] --> m2[m2 Scaffold + release]
+    m1[m1 Design specs] --> m2[m2 Scaffold, s1 to s3]
     m2 --> m3[m3 Contract + fake broker]
+    m2 --> m2r[m2 s4 Release pipeline]
+    m2r -. every tag .-> R((releases))
     m3 --> m4[m4 Session steps on the fake]
     m4 --> m5[m5 First adapters + doctor]
     m4 --> m6[m6 Plugin + agent guide]
@@ -32,6 +34,12 @@ flowchart LR
 m5 and m6 run in parallel. Everything up to m6 needs nothing from the hosted
 broker: the fake stands in for it.
 
+**The release pipeline runs beside the build** (decided by the Owner 2026-12-24).
+m3 starts once m2's s1 to s3 land; m2's s4 (release and publish) goes on in
+parallel, waiting only for the Owner's three tokens and their dispatch of `v0.1.0`.
+Nothing in m3 to m6 builds on it. Every tag goes through it, so the releases (and
+H2's `v0.2.0`) wait for s4, while the code behind them doesn't.
+
 ## The launchable bar
 
 Decided 2026-12-10, in the Owner's words: "there's a launchable bar, that's all, and
@@ -45,8 +53,8 @@ the working CLI through m7. Releases before it carry checksums only.
 
 | Id | What | From | To | Artifact |
 |---|---|---|---|---|
-| H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` merged |
-| H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.2.0`: `openapi/session-v1.yaml`, `conformance/`, `internal/fakebroker` |
+| H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` approved (their Status lines, 2026-12-24) |
+| H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.2.0`: `openapi/session-v1.yaml`, `compat.yaml`, `conformance/`, `internal/fakebroker` |
 | H3 | Hosted broker serves session/v1 on dev | hosted broker | this repo m7 | `https://api.passbroker.dev` passing `conformance/` at `v0.2.0`+, web approve, a Google connection |
 | H4 | CLI with the gcp adapter released | this repo m5 | the joint GCP end-to-end test | tag `v0.4.0` |
 | H5 | Dogfooding starts | joint test | this repo m8 and the hosted broker's later milestones | the Owner's own agent sessions running on the hosted broker in production |
@@ -58,15 +66,48 @@ released conformance suite doesn't test.
 
 ## Running it unattended
 
-When a milestone is next, its plan becomes a run file here and one
-root session orchestrates it. This repo's root never talks to the hosted broker's:
-a step that needs a handoff names it (`Needs: H3`), the root parks only that step,
-and the root checks the handoff itself: H3 by running `conformance/` against
-`https://api.passbroker.dev`, H6 by the tool appearing in `mcp.passbroker.dev`'s
-tool list. `AGENTS.md` carries `Merge deploys: nothing` (the Owner approved it
-2026-12-09), so the root merges
-low-risk PRs; m2 lands the risk-floor files (workflows, release scripts,
-dependencies) early and in their own PRs so later ones clear the merge gate.
+Runs are planned and driven from outside this repo, and one run can span this repo
+and others. A step here that needs a handoff names it (`Needs: H3`) and waits on
+that handoff's gate check, while the rest of the run carries on: H3 by running
+`conformance/` against `https://api.passbroker.dev`, H6 by the tool appearing in
+`mcp.passbroker.dev`'s tool list. A run that needs a session/v1 change makes it here
+first, as a PR and a release tag ("Handoffs"), before anything elsewhere builds on
+it. `AGENTS.md` carries `Merge deploys: nothing` (the Owner approved it
+2026-12-09), so a run merges low-risk PRs here; m2 lands the risk-floor files
+(workflows, release scripts, dependencies) early and in their own PRs so later ones
+clear the merge gate.
+
+**Optimistic by default** (decided by the Owner 2026-12-24). The run doesn't wait on
+the Owner to keep building. What only the Owner can do (merging a risk-floor PR,
+dispatching a release, a sign-off, a hand-run check) is batched for the next
+sitting; the root tells the Owner what landed and what's waiting, and carries on
+with everything that doesn't depend on it. Later work that needs an unmerged PR
+stacks on its branch (git.md "Stacked PRs") rather than waiting for the merge. A
+sign-off or hand-run check gates the release or handoff it belongs to, never the
+next milestone's code. What still parks a step (only that step; the rest goes on):
+
+- **One-way actions:** publishing a release or tag (public the moment it exists),
+  a prod deploy, spending money, sending anything to people, and changing
+  session/v1 once a tag has shipped it.
+- **Risk-floor merges:** workflows, dependencies, release scripts, the OpenAPI
+  document and `compat.yaml`, `AGENTS.md`. The Owner merges them; work stacks on
+  them meanwhile.
+- **What only the Owner has:** the release tokens, signing certificates, their own
+  machines with real credentials (m5's Tart check), the joint GCP sign-off (m7) and
+  the switch to dogfooding (H5).
+- **A handoff another repo waits on:** the commercial repo takes session/v1 only by
+  tag, so H2's `v0.2.0` (s4, the tokens and a dispatch) gates the hosted broker's
+  session/v1 work there. The tokens are preflight for that reason: added before
+  the run, s4 never waits.
+- **A major deviation from the approved specs** is the one thing that stops for
+  the Owner's feedback: building shows the spec is wrong or silent on a contract,
+  the data model, a security boundary or a flow. The root drafts the spec fix and
+  asks, and builds on around it. A minor gap (a name, a message, an obvious
+  omission) it fixes in the spec in the same PR and reports at the check-in.
+- **Not optimism at all:** red CI is fixed, never merged around; a test is never
+  skipped or weakened to get green; a failure the root can't attribute and a
+  budget overrun go to the Owner, as the standards already say.
+
 brew and scoop installs are checked on macOS and Windows runners in CI, so a
 release's check needs no machine of the Owner's.
 
@@ -76,7 +117,7 @@ asked for along the way:
 | Milestone | The Owner |
 |---|---|
 | m1 | Approves the specs (H1) |
-| m2 | Adds `RELEASE_TAG_PAT`, `HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN`; merges the risk-floor PRs; dispatches Release `v0.1.0` |
+| m2 | Adds `RELEASE_TAG_PAT`, `HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN` (preflight, before the run); merges the risk-floor PRs; dispatches Release `v0.1.0` when s4 is in. None of it holds up m3 |
 | m3 | Reviews the contract PR (`[study]`, public once tagged); dispatches `v0.2.0` (H2) |
 | m4 | Dispatches `v0.3.0` |
 | m5 | Runs the Tart VM check with real gcloud tokens from the Mac; dispatches `v0.4.0` (H4) |
@@ -86,12 +127,12 @@ asked for along the way:
 
 ## Milestones
 
-### ⬜ m1 - Design specs
+### ✅ m1 - Design specs
 
 The CLI, the public contract and the fake broker designed and reviewed before code:
 [cli.md](cli.md), [session-v1.md](session-v1.md), [fake-broker.md](fake-broker.md)
-and this roadmap, with every open question answered. Done when the Owner approves
-them (H1, with the commercial design specs).
+and this roadmap, with every open question answered. Done 2026-12-24: the Owner
+approved them in review (H1, with the commercial design specs).
 
 ### ⬜ m2 - Scaffold and release pipeline
 
@@ -103,7 +144,9 @@ the whole release path before there's anything worth releasing.
 
 `go.mod` (`github.com/lolay/passbroker`), `.go-version`, `cmd/passbroker/main.go`
 as the composition root, `internal/{cli,buildinfo}`, `LICENSE` (Apache-2.0),
-`README.md` (one screen, install lines), `AGENTS.md` and `CLAUDE.md` (in place since
+`README.md` (in place since m1, nowline's shape: the pitch, a quick start, then the
+reference and contributing; s4 drops its "Status: design" banner once `v0.1.0`
+installs), `AGENTS.md` and `CLAUDE.md` (in place since
 m1; s1 checks the `## Docs` map), `SECURITY.md`, `CONTRIBUTING.md`, `.gitignore` (`.scratch/`,
 `.triage/`, `dist/`). Squash-merge only. Check:
 `go build ./...`.
@@ -131,8 +174,9 @@ checksums), `scripts/publish-formula.sh` + `passbroker.rb.tmpl`,
 `scripts/publish-scoop.sh` + `passbroker.json.tmpl` (ghx's, renamed), `release.yml`
 and `publish.yml`, `specs/releasing.md`. The Owner adds `RELEASE_TAG_PAT`,
 `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN` (by hand), then dispatches Release
-`level=minor`. Rows for passbroker in the tap's and bucket's READMEs. Check: `v0.1.0`
-installs from all three channels and `passbroker --version` matches.
+`level=minor`. Rows for passbroker in the tap's and bucket's READMEs. Runs beside
+m3 onward, not before it. Check: `v0.1.0` installs from all three channels and
+`passbroker --version` matches.
 
 ### ⬜ m3 - Contract and fake broker
 
@@ -144,14 +188,19 @@ that proves it. Tag `v0.2.0` is H2.
 `openapi/session-v1.yaml` (OpenAPI 3.1) from [session-v1.md](session-v1.md): every
 operation, schema, enum and problem type; `readOnly` on output fields. Generated
 Go types (`oapi-codegen`, types only) under `internal/broker/gen`. CI: Spectral
-lint (or `redocly lint`) and `oasdiff breaking` against the last tag. Check: lint
+lint (or `redocly lint`) and `oasdiff breaking` against the last tag. `compat.yaml`
+with the contract version and `minimumCli` ([session-v1.md](session-v1.md) "Which
+CLI works with which broker"), and CI checking it matches `info.version`. Check: lint
 clean; `make generate` leaves no diff.
 
 #### ⬜ s2 - Fake broker core
 
 `internal/fakebroker`: device authorization and token endpoints with DPoP,
-sessions, asks, grants, mint, end, catalog, SSE events with heartbeat, `304` polling,
-problems, strict decoding, an injected `Clock`. Check: handler tests per operation.
+sessions, asks, grants, mint, end, catalog, config (operation 12), SSE events with
+heartbeat, `304` polling, problems, strict decoding, an injected `Clock`; the docs
+routes (`openapi.json`, `/docs`, the `/session/v1` index) and both sides of the
+version check (`Passbroker-Contract`, `cli-too-old`) from `compat.yaml`. Check:
+handler tests per operation.
 
 #### ⬜ s3 - Playing the person
 
@@ -174,13 +223,13 @@ the `fake` provider's token file standing in for a real tool. Tag `v0.3.0`.
 
 `internal/session` (state directory, key, `session.json`, manifest, file modes),
 `internal/broker` (session/v1 client with DPoP, retries honoring `Retry-After`,
-`Idempotency-Key`, problem mapping), `internal/platform` (detection only;
-attestation is m7). Check: unit tests against the in-process fake.
+`Idempotency-Key`, problem mapping, the version check both ways, operation 12 read
+once and held in memory), `internal/platform` (detection only; attestation is m7). Check: unit tests against the in-process fake.
 
 #### ⬜ s2 - start, status and waiting
 
 `start` and `status` with the live area, non-terminal output, `--no-wait`,
-`--wait`, `--json`, the exit ladder (with `5` for a refusal), `.passbroker.yaml`, org
+`--wait`, `--json`, `--qr-file`, the exit ladder (with `5` for a refusal), `.passbroker.yaml`, org
 resolution, and `internal/i18n` with the English bundle and `--locale`. Check: golden tests for F1, F2, F3, F7, F8 and every exit code, each
 against a fake scenario (`refuse=` and `pause=` for F8).
 
@@ -193,7 +242,8 @@ file within the stated times (fake clock).
 
 #### ⬜ s4 - add, extend, end, token
 
-The rest of the steps, F5, idempotent and offline `end`, `token` over the socket.
+The rest of the steps, F5, idempotent and offline `end`, `token` over the socket,
+`config` (refreshes operation 12, and `serve`'s copy with it).
 Check: golden tests; `end` with the fake stopped still restores every manifest
 entry.
 
@@ -260,3 +310,8 @@ results locations (`put`, `env`, scoped storage credentials, leases), a
   confirmed in the Owner's roadmap review: the fake comes first so the CLI has
   something real to hit, then the CLI and contract working on it, proven on a
   Tart VM with real tokens from the host (m5).
+- **Q2. How much does a run wait on the Owner?** Answered by the Owner
+  2026-12-24: optimistic by default ("Running it unattended"). Only a major
+  deviation from the specs stops for feedback; one-way actions, risk-floor merges,
+  what only the Owner has and cross-repo handoffs park just their step; m2's s4
+  runs beside m3 onward.
