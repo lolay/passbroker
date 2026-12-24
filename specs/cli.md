@@ -253,7 +253,7 @@ isn't a terminal.
 agent whose chat can show an image (decided by the Owner 2026-12-24, Q5). It's off by
 default: a person at a terminal gets the inline QR above, and the agent guide tells
 agents to pass the flag. The CLI deletes the file when the ask ends (approved,
-cancelled, expired) and won't overwrite a file it didn't write (exit `2`).
+cancelled, expired) and won't overwrite a file it didn't write (exit `3`).
 
 ### F2. Agent start, output only at exit
 
