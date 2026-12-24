@@ -146,9 +146,10 @@ broker proves it speaks session/v1.
 
 ## Status
 
-Design. The CLI, the contract and the fake broker are specified and approved.
-The build is at m2 (scaffold and release pipeline); then come the contract and fake
-broker (m3), the commands on the fake (m4), the first adapters (m5), the agent
+Design. The CLI, the contract and the fake broker are specified and approved, and
+the contract is written: [openapi/session-v1.yaml](openapi/session-v1.yaml).
+The build is at m2 (scaffold and release pipeline) and m3 (contract and fake
+broker); then come the commands on the fake (m4), the first adapters (m5), the agent
 plugin (m6), the real broker with Google Cloud end to end (m7) and launch (m8). It
 ships as `0.x` until then; `v1.0.0` declares session/v1 stable. See
 [specs/roadmap.md](specs/roadmap.md).

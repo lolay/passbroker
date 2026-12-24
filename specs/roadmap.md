@@ -1,7 +1,8 @@
 # Roadmap
 
 Status: approved 2026-12-24 (the Owner's review). m1 is done; m2 is being built (s1
-and s2 are done, s3 and s4 are not). Owner: not needed.
+and s2 are done, s3 and s4 are not), and m3 has started (s1 is done). Owner: not
+needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -184,7 +185,7 @@ m3 onward, not before it. Check: `v0.1.0` installs from all three channels and
 The public contract as a file, a fake broker that serves it, and a conformance suite
 that proves it. Tag `v0.2.0` is H2.
 
-#### ⬜ s1 - The OpenAPI document
+#### ✅ s1 - The OpenAPI document
 
 `openapi/session-v1.yaml` (OpenAPI 3.1) from [session-v1.md](session-v1.md): every
 operation, schema, enum and problem type; `readOnly` on output fields. Generated

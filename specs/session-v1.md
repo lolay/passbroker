@@ -1,7 +1,8 @@
 # session/v1: the public session contract
 
-Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Nothing is built
-yet: `openapi/` and `conformance/` come in roadmap m3.
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. The document
+([`openapi/session-v1.yaml`](../openapi/session-v1.yaml)), its Go types and
+`compat.yaml` are built; `conformance/` comes later in roadmap m3.
 
 The one contract the open CLI speaks to a broker: start a session, wait for the
 person's answer, mint provider tokens inside the grant, ask for more, end. The
@@ -230,8 +231,9 @@ RFC 8628 §6.1's guidance (decided 2026-12-21).
   removed or paused), so the person can add a provider back to the same session;
   it ends then, or at `end` or a session revoke (decided 2026-12-16, Q5). Minting still needs
   a live grant.
-- Every call below except the device authorization, polling and the catalog sends
-  `Authorization: DPoP <token>` and a `DPoP` proof header. Until the START ask
+- Every `/session/v1` call except the catalog, the config and the docs routes sends
+  `Authorization: DPoP <token>` and a `DPoP` proof header; polling, refresh and the
+  device-code revoke send the proof alone. Until the START ask
   settles the CLI holds only the device code, which `dpop_jkt` binds to its key;
   `session.json` keeps it so any command can carry on (cli.md "`serve`").
 - An attested session sends the platform's token once, at start
@@ -343,7 +345,10 @@ until one comes back. All four come from operation 12.
 ### 5. `POST /session/v1/session/asks`
 
 Body `{kind: "ADD" | "EXTEND", providers: [{provider, grantSeconds}]}`; for
-`EXTEND`, an empty list means every granted provider. `Idempotency-Key` required.
+`EXTEND`, an empty list means every granted provider, each for
+`defaultGrantSeconds`, since an empty list carries no length ("Grant length"), so a
+client that wants another length names the providers. `ADD` names at least one.
+`Idempotency-Key` required.
 A `grantSeconds` past the session's `maxGrantSeconds`, or the provider's, fails
 with `422` `grant-too-long` naming the maximum.
 `201`, `Location`, `{data: Ask}` with a fresh `number`, pushed to the bound
@@ -455,6 +460,72 @@ change it. `serve`, the resident process, holds the session's copy: it refetches
 when its copy expires, keeps the last good one if that fails, and answers the other
 commands over its socket, so they don't call the broker for it (cli.md "`serve`"). The fake broker serves its own, set by its flags.
 
+### Wire details
+
+What the sections above leave open, settled when the OpenAPI document was written
+(2026-12-24). The document has every member's type; these are the choices in it.
+
+**Members and values**
+
+- Every `/session/v1` success is `{data, meta}`, both always present and `meta`
+  `{}` today: the docs index and operations 7, 9, 10 (`data` is the list) and 11
+  included. The OpenAPI document, its page, the event stream and the OAuth
+  endpoints aren't enveloped. Operations 7 and 11 answer `200` with the Ask and the
+  Session.
+- A member that doesn't apply yet, or at all, is left out: `endedAt`, `clearedAt`,
+  `organization` (until the session is bound), `approver` and `maxGrantSeconds`
+  (until approved), `revokedReason`, `endReason`, `helpUrl`, a result's `reason`
+  (`GRANTED`, `ADDED`) and `expiresAt` (nothing granted), and `userCode` and the
+  verification URIs on an `ADD` or `EXTEND` ask. A string this spec calls empty is
+  `""` (`number`, `repository`, `ref`, `commit`), and a list with nothing in it is
+  `[]` (`grants`, `requestable`, an ask's `results` until it settles).
+- A grant's `revokedReason` is set only when an organization action revoked it
+  (`PAUSED_BY_ORG`, `ORG_PAUSED`, `MEMBER_SUSPENDED`).
+- `session_name` is 1 to 48 lower-case letters, digits and inner hyphens. Ask ids
+  and `Passbroker-Request-Id` are UUIDv4, and a problem's `instance` is
+  `urn:uuid:<request id>`. Timestamps are RFC 3339 in UTC with `Z`.
+  `Passbroker-Contract` is `MAJOR.MINOR.PATCH`. Both headers are on every response.
+
+**Requests**
+
+- Operation 1 requires `client_id`, `session_name`, `source` (with every member of
+  Source) and `dpop_jkt`; the rest are optional. Polling requires `client_id`;
+  refresh and `/oauth/revoke` accept it without requiring it, and
+  `token_type_hint` is optional (RFC 7009).
+- A `local_declines` `reason` has one value, `SIGNED_IN_AS_ANOTHER`.
+- On operations 5 and 11 both body members are required, and `grantSeconds` is at
+  least 1.
+- A token response's `session` is there on polling success; a refresh may leave out
+  `session`, and `refresh_token` when the old one stays good (RFC 6749 §6).
+- A broker refuses only a `passbroker/` `User-Agent` older than its floor; the
+  header isn't required.
+
+**The event stream.** Each `data:` object is `type` (the event's name) and the
+changed resource under that name: `session`, `grant` or `ask`. A `revoked` event
+carries `session`, `reason` and `helpUrl` (an org action), and `revokedBy` (the
+person's email) and `revokedFrom` (`PHONE`, `CONSOLE`, `MCP`) when a person did it.
+
+**Docs and metadata.** The index is `{openapi, docs, oauthMetadata}`, all URIs, and
+a request whose `Accept` includes `text/html` gets `303` to the page instead. The
+OAuth metadata always has `issuer`, `device_authorization_endpoint`,
+`token_endpoint` and `revocation_endpoint`.
+
+**Status codes**
+
+- An access token that is missing, unknown or expired: `401`, `about:blank`, with
+  `WWW-Authenticate: DPoP`. A wrong key is `dpop-proof-invalid`.
+- An ask that isn't on the caller's session: `404`, `about:blank`.
+- `waitSeconds` past `maxWaitSeconds`: `422` `validation-error`.
+- Minting a provider that was never granted: `403` `grant-not-active`.
+- An unknown provider on operation 1: `400` `invalid_request`.
+- A rate limit: `429` with `Retry-After`, `about:blank`, or on an OAuth endpoint
+  `temporarily_unavailable`.
+
+**Operation ids** are `startSession`, `requestToken`, `revokeDeviceCode`,
+`getSession`, `watchSession`, `createAsk`, `getAsk`, `cancelAsk`, `mintToken`,
+`endSession`, `listProviders`, `confirmCleared`, `getConfig`, `getOAuthMetadata`,
+`getIndex`, `getOpenAPIDocument` and `getDocs`.
+
 ## Errors
 
 Every error from a `/session/v1` route is `application/problem+json` (RFC 9457) with
@@ -478,12 +549,25 @@ no `/session/v1` route returns it, and it is the `helpUrl` of an ask ended by
 | `attestation-invalid` | 422 | names the check that failed |
 | `dpop-proof-invalid` | 401 | `this machine's session key doesn't match; run passbroker end, then start` |
 | `idempotency-key-reused` | 422 | internal bug; report it |
+| `idempotency-key-malformed` | 400 | internal bug (the key is missing or malformed); report it |
+| `validation-error` | 422 | internal bug (a request that doesn't validate, an unknown member included); report it |
 | `org-suspended` | 403 | refused: the organization is suspended (exit `5`, "Refusals") |
 | `org-paused` | 403 | refused: the organization has paused access (exit `5`) |
 | `member-suspended` | 403 | refused: your membership in the organization is suspended (exit `5`) |
 | `provider-paused` | 403 | refused: the organization paused every provider asked for (exit `5`) |
 
-OAuth endpoints answer RFC 6749 `{error, error_description}`. `429` carries
+A problem has `type`, `title`, `status` and `instance`, `detail` when there's
+something to say, and these members for what the CLI prints: `minimumCli`
+(`cli-too-old`); `provider` (`provider-unknown`, `grant-not-active`,
+`grant-not-revoked`, `grant-too-long`, `provider-refused`); `revokedReason` and
+`helpUrl` (`grant-not-active`); `maxGrantSeconds` (`grant-too-long`); `askId` and
+`number` (`ask-pending`); and `errors`, each `{detail}` with one of `pointer`,
+`parameter` or `header` (`validation-error`, `idempotency-key-malformed`).
+
+OAuth endpoints answer RFC 6749 `{error, error_description}`. Two rows of the table
+reach them, and keep their status with the slug as `error`: `cli-too-old` (`400`,
+on any of them, with `minimum_cli`) and `attestation-invalid` (`422`, from device
+authorization, the only call that takes an attestation). `429` carries
 `Retry-After`, which the CLI honors. A non-problem error body (a proxy's) is
 `about:blank` with its status.
 
@@ -496,9 +580,12 @@ OAuth endpoints answer RFC 6749 `{error, error_description}`. `429` carries
   is an additive change, a minor release of the contract and the CLI, never a major;
   a CLI that meets a reason it doesn't know treats `ORG_*` and `MEMBER_*` ones as a
   refusal and prints the `helpUrl`.
-- From roadmap m3, `openapi/session-v1.yaml` in this repo is the source of truth and
-  this spec explains it; CI runs `oasdiff breaking` against the last release tag.
-  Until then this spec is the source of truth.
+- `openapi/session-v1.yaml` in this repo is the source of truth and this spec
+  explains it; `make generate` writes the Go types from it. CI runs
+  `oasdiff breaking` against the last release tag that has the document. There a
+  new enum value or union member is a warning, since clients ignore what they don't
+  know, and a dropped request member is an error, since servers keep what a
+  released CLI sends (`openapi/oasdiff-severity.txt`).
 - `v1` is a draft until launch brings the first outside users and `v1.0.0`
   declares it stable (roadmap m8). Before then a breaking change is a minor CLI release with a changelog
   call-out; after, it's `v2` beside `v1`.
@@ -518,7 +605,9 @@ and aren't covered by this.
   it accepts (`minimumCli: 0.3.0`). The commercial broker reads it from the release
   tag it consumes, so raising the floor is a PR here and reaches the broker by the
   Renovate bump. The floor rises only for a security fix, or before `v1.0.0` for a
-  breaking change, and the changelog calls it out.
+  breaking change, and the changelog calls it out. It starts at `contract: 1.0.0`
+  and `minimumCli: 0.1.0`, the first CLI release, so nothing is refused until a
+  floor is needed (2026-12-24).
 - **Both sides say their version on every call**, the OAuth endpoints included. The
   CLI sends `User-Agent: passbroker/0.3.1 session-v1/1.4.0` (the contract version it
   was built from); the broker answers with `Passbroker-Contract: 1.4.0`.

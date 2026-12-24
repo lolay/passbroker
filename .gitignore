@@ -5,6 +5,9 @@
 /.scratch/
 /.triage/
 
+# npm packages (the OpenAPI linter)
+/node_modules/
+
 # Build output
 /bin/
 /dist/

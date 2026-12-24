@@ -1,0 +1,2307 @@
+openapi: 3.1.0
+
+info:
+  title: Passbroker session/v1
+  # The contract version. The major is 1, in the path; each additive change raises
+  # the minor. compat.yaml's `contract` must match it (`make openapi-compat`).
+  version: 1.0.0
+  summary: Start a session, wait for the person's answer, mint provider tokens, ask for more, end.
+  description: |
+    The one contract the open `passbroker` CLI speaks to a broker. The hosted
+    broker, the fake broker in this repository and any self-hosted broker implement
+    it. specs/session-v1.md explains it; this document is the source of truth.
+
+    **A session credential can only ever see and change its own session.** Nothing
+    person-scoped (listing sessions, revoking, approving) is in this contract.
+
+    **Envelope.** Every successful `/session/v1` response is `{data, meta}`, except
+    the event stream, the OpenAPI document and the page that renders it. OAuth
+    endpoints and the OAuth metadata follow RFC 6749, RFC 8628, RFC 7009 and
+    RFC 8414, not the envelope.
+
+    **Errors.** Every error from a `/session/v1` route is
+    `application/problem+json` (RFC 9457); clients branch on `type` only. OAuth
+    endpoints answer RFC 6749 `{error, error_description}`. `429` carries
+    `Retry-After`. A non-problem error body (a proxy's) is `about:blank` with its
+    status.
+
+    **Compatibility.** Clients ignore unknown members and unknown enum values, and
+    servers keep every member a released CLI sends. Request bodies of
+    `/session/v1` routes are decoded strictly: an unknown member is a `422`. OAuth
+    endpoints ignore unknown parameters (RFC 6749 §3.2).
+
+    **Versions.** Both sides say their version on every call, the OAuth endpoints
+    included: the CLI in `User-Agent`, the broker in `Passbroker-Contract`. The
+    broker refuses a CLI older than its floor with `400` `cli-too-old`, before
+    anything else.
+
+    **Values.** Timestamps are RFC 3339 in UTC with `Z`; an instant that hasn't
+    happened yet is left out. Durations are whole seconds.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+
+servers:
+  - url: https://api.passbroker.io
+    description: Hosted broker
+  - url: https://api.passbroker.dev
+    description: Hosted broker, dev
+  - url: http://127.0.0.1:8787
+    description: Fake broker (plain HTTP is accepted only for loopback hosts)
+
+security:
+  - dpopAccessToken: []
+
+tags:
+  - name: oauth
+    description: Device authorization (RFC 8628), tokens, revocation and metadata.
+  - name: session
+    description: The caller's own session.
+  - name: asks
+    description: One pending question to the person.
+  - name: grants
+    description: Provider tokens inside the grant.
+  - name: broker
+    description: The broker's public catalog and config.
+  - name: docs
+    description: The broker serves this contract's own docs.
+
+paths:
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: getOAuthMetadata
+      tags: [oauth]
+      summary: OAuth authorization server metadata (RFC 8414)
+      description: How the OAuth endpoints are discovered.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+      responses:
+        "200":
+          description: The metadata.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthMetadata"
+        "400":
+          $ref: "#/components/responses/OAuthBadRequest"
+        "429":
+          $ref: "#/components/responses/OAuthRateLimited"
+
+  /oauth/device_authorization:
+    post:
+      operationId: startSession
+      tags: [oauth]
+      summary: Start a session (RFC 8628 §3.1)
+      description: |
+        Operation 1. Makes the session and its START ask. The response is the same
+        whether or not a hinted account exists, and the same for every
+        `organization` and `login_hint`: a refused organization or member is
+        answered only once the ask binds.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/DeviceAuthorizationRequest"
+            encoding:
+              source:
+                contentType: application/json
+              local_declines:
+                contentType: application/json
+      responses:
+        "200":
+          description: The codes to show the person and how to poll.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceAuthorizationResponse"
+        "400":
+          description: |
+            `invalid_request` (a `grant_seconds` past the config's
+            `maxGrantSeconds`, `providers` on a sample, an unknown provider),
+            `invalid_client`, `invalid_scope`, or `cli-too-old` with `minimum_cli`.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthError"
+        "422":
+          description: |
+            `attestation-invalid`: `error_description` names the check that failed
+            (a reported source value the attestation disagrees with, say).
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthError"
+        "429":
+          $ref: "#/components/responses/OAuthRateLimited"
+
+  /oauth/token:
+    post:
+      operationId: requestToken
+      tags: [oauth]
+      summary: Poll for approval (RFC 8628 §3.4) or refresh
+      description: |
+        Operation 2. Both grant types carry a `DPoP` proof by the session's key.
+
+        Polling answers `authorization_pending` (with `expires_in`, the time left,
+        while a sign-up is under way), `slow_down`, `access_denied` (denied or
+        nothing granted: `results` carries the per-provider block, and `end_reason`
+        and `help_url` a refusal or a number mismatch) or `expired_token`. The CLI
+        never expires an ask on its own clock.
+
+        For a sample, success carries `session` already `ENDED` with `sample: true`
+        and no grants, an `access_token` that every call refuses as `session-over`,
+        and no `refresh_token`.
+
+        Refresh answers `invalid_grant` once the session is over.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+      responses:
+        "200":
+          description: The session credential. Polling success also carries `session`.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        "400":
+          description: |
+            `authorization_pending`, `slow_down`, `access_denied`, `expired_token`,
+            `invalid_grant`, `invalid_request`, `invalid_client`,
+            `unsupported_grant_type`, `invalid_dpop_proof`, or `cli-too-old` with
+            `minimum_cli`.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthError"
+        "429":
+          $ref: "#/components/responses/OAuthRateLimited"
+
+  /oauth/revoke:
+    post:
+      operationId: revokeDeviceCode
+      tags: [oauth]
+      summary: Cancel a START ask by revoking its device code (RFC 7009)
+      description: |
+        Operation 7 for a START ask, which has no access token behind it yet. The
+        ask becomes `CANCELLED`, the session `ENDED`, and polling answers
+        `expired_token`. The `DPoP` proof is by the key `dpop_jkt` bound.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/RevocationRequest"
+      responses:
+        "200":
+          description: Revoked, or there was nothing to revoke (RFC 7009 §2.2). No body.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+        "400":
+          description: |
+            `invalid_request`, `invalid_client`, `invalid_dpop_proof`, or
+            `cli-too-old` with `minimum_cli`.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthError"
+        "429":
+          $ref: "#/components/responses/OAuthRateLimited"
+
+  /session/v1:
+    get:
+      operationId: getIndex
+      tags: [docs]
+      summary: The contract's index, or a redirect to its page
+      description: |
+        A request whose `Accept` includes `text/html` (a browser) is redirected to
+        `/session/v1/docs`; anything else gets the index.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+      responses:
+        "200":
+          description: Where the document, its page and the OAuth metadata are.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexEnvelope"
+        "303":
+          description: A browser is sent to the page.
+          headers:
+            Location:
+              description: "`/session/v1/docs`"
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/openapi.json:
+    get:
+      operationId: getOpenAPIDocument
+      tags: [docs]
+      summary: This document, as the broker implements it
+      description: The contract the broker serves, as JSON. No auth.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+      responses:
+        "200":
+          description: The OpenAPI document, not enveloped.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/docs:
+    get:
+      operationId: getDocs
+      tags: [docs]
+      summary: A page that renders this document
+      description: A person reads the contract here. No auth.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+      responses:
+        "200":
+          description: The page.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            text/html:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/session:
+    get:
+      operationId: getSession
+      tags: [session]
+      summary: Get the caller's own session
+      description: |
+        Operation 3. A singleton: the credential names the session. The poll
+        fallback sends `If-None-Match` and gets `304` when nothing changed.
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+        - name: If-None-Match
+          in: header
+          required: false
+          description: The `ETag` of the copy held.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The session.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionEnvelope"
+        "304":
+          description: Unchanged since `If-None-Match`.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "401":
+          $ref: "#/components/responses/ProblemUnauthorized"
+        "403":
+          $ref: "#/components/responses/ProblemSessionOver"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/session/events:
+    get:
+      operationId: watchSession
+      tags: [session]
+      summary: Watch the session (server-sent events)
+      description: |
+        Operation 4. Each event's `event:` field is its `data.type`:
+
+        | `event:` | When |
+        |---|---|
+        | `session` | any session field changed (also sent first, as a snapshot) |
+        | `grant` | a grant was revoked, lapsed or extended |
+        | `ask` | an ask settled |
+        | `revoked` | the session was revoked |
+
+        A `: heartbeat` comment comes every `heartbeatSeconds`. The client resumes
+        with `Last-Event-ID`. If no byte arrives for `staleSeconds`, or the stream
+        can't connect, the client polls operation 3 every `fallbackPollSeconds`;
+        after `failClosedSeconds` with neither it clears every hook until one comes
+        back. All four come from the broker's config.
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The `id:` of the last event seen, to resume after it.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: |
+            The stream. The schema is that of each event's `data:` JSON object, not
+            of the whole body.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/SessionEvent"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "401":
+          $ref: "#/components/responses/ProblemUnauthorized"
+        "403":
+          $ref: "#/components/responses/ProblemSessionOver"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/session/asks:
+    post:
+      operationId: createAsk
+      tags: [asks]
+      summary: Ask for more providers or more time
+      description: |
+        Operation 5. The ask is pushed to the bound person with a fresh `number`.
+        One open ask per session. For `EXTEND`, an empty `providers` means every
+        granted provider, each for `defaultGrantSeconds`; `ADD` names at least one.
+        A mixed ask with a paused provider goes out, and that provider comes back
+        `DECLINED` with `PAUSED_BY_ORG`.
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: |
+            A UUIDv4 minted per logical request and resent on each retry, quoted (a
+            structured-field string) or bare: 1 to 255 visible ASCII characters, no
+            quote or backslash inside.
+          schema:
+            type: string
+            pattern: '^("[!#-\[\]-~]{1,255}"|[!#-\[\]-~]{1,255})$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAskRequest"
+      responses:
+        "201":
+          description: The ask, `PENDING`.
+          headers:
+            Location:
+              $ref: "#/components/headers/AskLocation"
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AskEnvelope"
+        "303":
+          description: A replay of the same `Idempotency-Key` and request. No body.
+          headers:
+            Location:
+              $ref: "#/components/headers/AskLocation"
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+        "400":
+          description: |
+            `cli-too-old`; `idempotency-key-malformed` (the key is missing or
+            malformed); `about:blank` for a body that can't be parsed.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/ProblemUnauthorized"
+        "403":
+          description: |
+            `session-over`; or a refusal: `org-suspended`, `org-paused`,
+            `member-suspended`, or `provider-paused` when every provider asked for
+            is paused.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: "`ask-pending`: `askId` and `number` name the open ask."
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: |
+            `grant-too-long` (`provider` and `maxGrantSeconds` name the maximum),
+            `provider-unknown` (`provider`), `idempotency-key-reused`, or
+            `validation-error` (`errors`).
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/session/asks/{askId}:
+    parameters:
+      - $ref: "#/components/parameters/AskId"
+    get:
+      operationId: getAsk
+      tags: [asks]
+      summary: Get an ask, optionally waiting for it to change
+      description: Operation 6.
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+        - name: waitSeconds
+          in: query
+          required: false
+          description: |
+            Long-poll until the ask's state changes or this many seconds pass. At
+            most the config's `maxWaitSeconds`.
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: The ask.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AskEnvelope"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "401":
+          $ref: "#/components/responses/ProblemUnauthorized"
+        "403":
+          $ref: "#/components/responses/ProblemSessionOver"
+        "404":
+          $ref: "#/components/responses/ProblemNotFound"
+        "422":
+          description: "`validation-error`: `waitSeconds` is out of range."
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/session/asks/{askId}:cancel:
+    parameters:
+      - $ref: "#/components/parameters/AskId"
+    post:
+      operationId: cancelAsk
+      tags: [asks]
+      summary: Cancel an ask
+      description: |
+        Operation 7. Sets `CANCELLED`; the phone drops the prompt. A settled ask is
+        returned unchanged, so no idempotency key. A START ask is cancelled with
+        `POST /oauth/revoke` instead.
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+      responses:
+        "200":
+          description: The ask as it now is.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AskEnvelope"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "401":
+          $ref: "#/components/responses/ProblemUnauthorized"
+        "403":
+          $ref: "#/components/responses/ProblemSessionOver"
+        "404":
+          $ref: "#/components/responses/ProblemNotFound"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/session/grants/{provider}:mintToken:
+    parameters:
+      - name: provider
+        in: path
+        required: true
+        description: Catalog id.
+        schema:
+          $ref: "#/components/schemas/ProviderId"
+    post:
+      operationId: mintToken
+      tags: [grants]
+      summary: Mint a provider token
+      description: |
+        Operation 8. A token in the provider's shape, from the person's stored
+        connection. No `Idempotency-Key`: a second mint is a second short-lived
+        token.
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+      responses:
+        "200":
+          description: The token.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MintedTokenEnvelope"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "401":
+          $ref: "#/components/responses/ProblemUnauthorized"
+        "403":
+          description: |
+            `session-over`; or `grant-not-active` once revoked or lapsed (or never
+            granted), with the grant's `revokedReason` and, for a refusal reason,
+            its `helpUrl`.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: "`provider-unknown` (`provider`)."
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        "502":
+          description: |
+            `provider-refused`: the provider won't issue a token for a grant that is
+            still `GRANTED`. `detail` carries the provider's error, and the grant
+            stays as it is.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/session:end:
+    post:
+      operationId: endSession
+      tags: [session]
+      summary: End the session
+      description: |
+        Operation 9. Sets `ENDED` and revokes every grant at the provider where it
+        can. Idempotent: an ended session answers `200` again, and a revoked one
+        `200` with `state: REVOKED`. Accepts an expired access token as long as the
+        `DPoP` proof matches the session key.
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+      responses:
+        "200":
+          description: The session, over.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionEnvelope"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "401":
+          $ref: "#/components/responses/ProblemUnauthorized"
+        "403":
+          description: "`session-over`: only for a sample's access token."
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/providers:
+    get:
+      operationId: listProviders
+      tags: [broker]
+      summary: Provider catalog
+      description: Operation 10. Public.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+      responses:
+        "200":
+          description: Every provider this broker knows.
+          headers:
+            Cache-Control:
+              description: "`public, max-age=3600`"
+              required: true
+              schema:
+                type: string
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderListEnvelope"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/session:confirmCleared:
+    post:
+      operationId: confirmCleared
+      tags: [session]
+      summary: Confirm the machine cleared its hooks after a revoke
+      description: |
+        Operation 11. Sets `clearedAt` on each named grant, or, with an empty list
+        after a `revoked` event, on the session and every grant. Idempotent: a
+        second call leaves the first time in place. Accepts a revoked session's
+        access token, even an expired one, as long as the `DPoP` proof matches the
+        session key.
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+        - $ref: "#/components/parameters/DpopProof"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmClearedRequest"
+      responses:
+        "200":
+          description: The session with its `clearedAt` times.
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionEnvelope"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "401":
+          $ref: "#/components/responses/ProblemUnauthorized"
+        "403":
+          description: "`session-over`: a sample's access token."
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: "`grant-not-revoked`: the named `provider`'s grant is still `GRANTED`."
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: "`provider-unknown` (`provider`) or `validation-error` (`errors`)."
+          headers:
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+  /session/v1/config:
+    get:
+      operationId: getConfig
+      tags: [broker]
+      summary: The broker's timings and limits
+      description: |
+        Operation 12. No auth, since `start` needs it before there's a session. A
+        value carried by a more specific response wins over the config's: an ask's
+        `expires_in` or `expiresAt`, `slow_down`, the token response's
+        `expires_in`, the Session's `maxGrantSeconds`.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/UserAgent"
+      responses:
+        "200":
+          description: The config.
+          headers:
+            Cache-Control:
+              description: "`max-age` says how long a copy holds."
+              required: true
+              schema:
+                type: string
+            Passbroker-Contract:
+              $ref: "#/components/headers/PassbrokerContract"
+            Passbroker-Request-Id:
+              $ref: "#/components/headers/PassbrokerRequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigEnvelope"
+        "400":
+          $ref: "#/components/responses/ProblemBadRequest"
+        "429":
+          $ref: "#/components/responses/ProblemRateLimited"
+        default:
+          $ref: "#/components/responses/ProblemDefault"
+
+components:
+  securitySchemes:
+    dpopAccessToken:
+      type: http
+      scheme: DPoP
+      description: |
+        `Authorization: DPoP <token>` (RFC 9449), with a `DPoP` proof header by the
+        key the session is bound to (ES256). The token is opaque, lives
+        `accessTokenSeconds`, and is scoped to this session only.
+
+  parameters:
+    UserAgent:
+      name: User-Agent
+      in: header
+      required: false
+      description: |
+        The CLI sends `passbroker/0.3.1 session-v1/1.4.0`: its version, then the
+        contract version it was built from. Only a `passbroker/` version below the
+        broker's floor is refused.
+      schema:
+        type: string
+    DpopProof:
+      name: DPoP
+      in: header
+      required: true
+      description: A DPoP proof JWT (RFC 9449) by the session's key.
+      schema:
+        type: string
+    AskId:
+      name: askId
+      in: path
+      required: true
+      description: An ask of the caller's own session.
+      schema:
+        type: string
+        format: uuid
+
+  headers:
+    PassbrokerContract:
+      description: The contract version the broker implements.
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    PassbrokerRequestId:
+      description: This request's id. A problem's `instance` is its URN.
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ETag:
+      description: The session's entity tag.
+      required: true
+      schema:
+        type: string
+    AskLocation:
+      description: "`/session/v1/session/asks/{askId}`"
+      required: true
+      schema:
+        type: string
+        format: uri-reference
+    RetryAfter:
+      description: How long to wait, as RFC 9110 `Retry-After`. The CLI honors it.
+      required: true
+      schema:
+        type: string
+    WwwAuthenticate:
+      description: A `DPoP` challenge (RFC 9449 §7.1).
+      required: false
+      schema:
+        type: string
+
+  responses:
+    ProblemBadRequest:
+      description: "`cli-too-old` (`minimumCli`), or `about:blank`."
+      headers:
+        Passbroker-Contract:
+          $ref: "#/components/headers/PassbrokerContract"
+        Passbroker-Request-Id:
+          $ref: "#/components/headers/PassbrokerRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ProblemUnauthorized:
+      description: |
+        `dpop-proof-invalid` (the proof doesn't match the session's key), or
+        `about:blank` for a missing, unknown or expired access token.
+      headers:
+        WWW-Authenticate:
+          $ref: "#/components/headers/WwwAuthenticate"
+        Passbroker-Contract:
+          $ref: "#/components/headers/PassbrokerContract"
+        Passbroker-Request-Id:
+          $ref: "#/components/headers/PassbrokerRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ProblemSessionOver:
+      description: "`session-over`."
+      headers:
+        Passbroker-Contract:
+          $ref: "#/components/headers/PassbrokerContract"
+        Passbroker-Request-Id:
+          $ref: "#/components/headers/PassbrokerRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ProblemNotFound:
+      description: "`about:blank`: no such ask on this session."
+      headers:
+        Passbroker-Contract:
+          $ref: "#/components/headers/PassbrokerContract"
+        Passbroker-Request-Id:
+          $ref: "#/components/headers/PassbrokerRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ProblemRateLimited:
+      description: "`about:blank`, rate limited."
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        Passbroker-Contract:
+          $ref: "#/components/headers/PassbrokerContract"
+        Passbroker-Request-Id:
+          $ref: "#/components/headers/PassbrokerRequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ProblemDefault:
+      description: "Any other error, `about:blank` with its status."
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    OAuthBadRequest:
+      description: "`invalid_request`, or `cli-too-old` with `minimum_cli`."
+      headers:
+        Passbroker-Contract:
+          $ref: "#/components/headers/PassbrokerContract"
+        Passbroker-Request-Id:
+          $ref: "#/components/headers/PassbrokerRequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/OAuthError"
+    OAuthRateLimited:
+      description: "`temporarily_unavailable`, rate limited."
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        Passbroker-Contract:
+          $ref: "#/components/headers/PassbrokerContract"
+        Passbroker-Request-Id:
+          $ref: "#/components/headers/PassbrokerRequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/OAuthError"
+
+  schemas:
+    # --- Shared values ---------------------------------------------------------
+
+    ProviderId:
+      type: string
+      description: A lower-case catalog id (`gcp`, `github`, `aws`, ...).
+
+    Meta:
+      type: object
+      description: The envelope's `meta`. Empty today.
+      x-go-type: struct{}
+
+    RefusalReason:
+      type: string
+      description: |
+        Why an ask can't succeed, however often it is made. A closed list: adding
+        one is an additive change. A client that meets a reason it doesn't know
+        treats `ORG_*` and `MEMBER_*` ones as a refusal and prints the `helpUrl`.
+        `ORG_SUSPENDED`: the organization is suspended. `ORG_PAUSED`: it has paused
+        all access. `MEMBER_SUSPENDED`: the approver's membership is suspended.
+        `PAUSED_BY_ORG`: the organization paused this provider.
+      enum: [ORG_SUSPENDED, ORG_PAUSED, MEMBER_SUSPENDED, PAUSED_BY_ORG]
+
+    EndReason:
+      type: string
+      description: |
+        Why an ask ended, when the CLI must report it: a refusal of the whole ask,
+        or `NUMBER_MISMATCH` (a wrong number was picked on a push), which is not a
+        refusal. `PAUSED_BY_ORG` is per provider, in `results[]`.
+      enum: [ORG_SUSPENDED, ORG_PAUSED, MEMBER_SUSPENDED, NUMBER_MISMATCH]
+
+    UserCode:
+      type: string
+      description: Eight characters of Crockford base32 without vowels, `XXXX-XXXX`.
+      pattern: '^[0-9B-DF-HJKMNP-TV-Z]{4}-[0-9B-DF-HJKMNP-TV-Z]{4}$'
+
+    AskNumber:
+      type: string
+      description: |
+        Two digits, 10 to 99, the person picks on a push. Fresh per ask. Empty on a
+        START ask that carried no `login_hint` and no attestation.
+      pattern: '^([1-9][0-9])?$'
+
+    # --- Session model ---------------------------------------------------------
+
+    SessionState:
+      type: string
+      enum: [PENDING, ACTIVE, ENDED, REVOKED, DENIED, EXPIRED]
+
+    Platform:
+      type: string
+      enum: [CLAUDE, CODEX, CURSOR, COPILOT, GITHUB_ACTIONS, LOCAL, OTHER]
+
+    Source:
+      type: object
+      description: |
+        What the CLI detected, as the machine reports it. The broker adds the
+        caller's IP and rough location itself; the CLI never sends them.
+      required: [platform, repository, ref, commit, host, os, arch, cliVersion]
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        repository:
+          type: string
+          description: "`owner/name`, or empty."
+        ref:
+          type: string
+          description: The checked-out branch or tag, or empty when detached.
+        commit:
+          type: string
+          description: The full `HEAD` SHA, or empty.
+        host:
+          type: string
+          description: Hostname.
+        os:
+          type: string
+        arch:
+          type: string
+        cliVersion:
+          type: string
+
+    Organization:
+      type: object
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+
+    Approver:
+      type: object
+      required: [accountId, email, displayName]
+      properties:
+        accountId:
+          type: string
+          readOnly: true
+          description: What the CLI keeps as the next `login_hint`.
+        email:
+          type: string
+          format: email
+          x-go-type: string
+          readOnly: true
+        displayName:
+          type: string
+          readOnly: true
+
+    Session:
+      type: object
+      description: One agent session on one machine, approved by one person, in one organization.
+      required:
+        - id
+        - name
+        - state
+        - source
+        - attested
+        - sample
+        - createdAt
+        - grants
+        - requestable
+        - webUrl
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Proposed by the CLI, confirmed (and maybe suffixed) by the broker.
+          examples: [brave-otter]
+        state:
+          $ref: "#/components/schemas/SessionState"
+          readOnly: true
+        organization:
+          $ref: "#/components/schemas/Organization"
+          readOnly: true
+          description: Left out until the session is bound.
+        approver:
+          $ref: "#/components/schemas/Approver"
+          readOnly: true
+          description: Set once approved.
+        source:
+          $ref: "#/components/schemas/Source"
+          readOnly: true
+        attested:
+          type: boolean
+          readOnly: true
+        sample:
+          type: boolean
+          readOnly: true
+        maxGrantSeconds:
+          type: integer
+          readOnly: true
+          description: The longest grant this session can ask for. Set once approved.
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+        endedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Left out until the session is over.
+        clearedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: |
+            When the machine confirmed it cleared every hook after a revoke. Left
+            out until then.
+        grants:
+          type: array
+          readOnly: true
+          description: At most one grant per provider.
+          items:
+            $ref: "#/components/schemas/Grant"
+        requestable:
+          type: array
+          readOnly: true
+          description: |
+            The providers the approver has connected and the organization allows,
+            by id. Empty before approval.
+          items:
+            $ref: "#/components/schemas/ProviderId"
+        webUrl:
+          type: string
+          format: uri
+          readOnly: true
+          examples: ["https://app.passbroker.io/acme/sessions/brave-otter"]
+
+    GrantState:
+      type: string
+      enum: [GRANTED, REVOKED, LAPSED]
+
+    GrantOrigin:
+      type: string
+      description: "`ASKED`, or added by the person in the approval."
+      enum: [ASKED, ADDED_BY_PERSON]
+
+    ConnectionKind:
+      type: string
+      description: An `API_TOKEN` grant hands the session the token itself.
+      enum: [OAUTH, API_TOKEN]
+
+    Grant:
+      type: object
+      description: One provider on one session.
+      required: [provider, state, origin, identity, connectionKind, expiresAt]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+          readOnly: true
+        state:
+          $ref: "#/components/schemas/GrantState"
+          readOnly: true
+        origin:
+          $ref: "#/components/schemas/GrantOrigin"
+          readOnly: true
+        identity:
+          type: string
+          readOnly: true
+          description: The provider account the grant acts as. Display only.
+          examples: [alex@example.com]
+        connectionKind:
+          $ref: "#/components/schemas/ConnectionKind"
+          readOnly: true
+        expiresAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: How long the session can keep minting.
+        revokedReason:
+          $ref: "#/components/schemas/RefusalReason"
+          readOnly: true
+          description: |
+            Set when an organization action revoked the grant: `PAUSED_BY_ORG`,
+            `ORG_PAUSED` or `MEMBER_SUSPENDED`. Left out otherwise.
+        clearedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: |
+            When the machine confirmed it cleared this provider's hooks after a
+            revoke. Left out until then.
+
+    AskKind:
+      type: string
+      enum: [START, ADD, EXTEND]
+
+    AskState:
+      type: string
+      enum: [PENDING, APPROVED, DENIED, EXPIRED, CANCELLED]
+
+    AskProvider:
+      type: object
+      required: [provider, grantSeconds]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+        grantSeconds:
+          type: integer
+
+    Ask:
+      type: object
+      description: |
+        One pending question to the person. The ask is a proposal: the person can
+        untick providers, add others and shorten the grant, so `results[]` can
+        differ from what was asked.
+      required: [id, kind, state, providers, number, expiresAt, results]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        kind:
+          $ref: "#/components/schemas/AskKind"
+          readOnly: true
+        state:
+          $ref: "#/components/schemas/AskState"
+          readOnly: true
+        providers:
+          type: array
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/AskProvider"
+        number:
+          $ref: "#/components/schemas/AskNumber"
+          readOnly: true
+        userCode:
+          $ref: "#/components/schemas/UserCode"
+          readOnly: true
+          description: On a START ask only.
+        verificationUri:
+          type: string
+          format: uri
+          readOnly: true
+          description: On a START ask only.
+        verificationUriComplete:
+          type: string
+          format: uri
+          readOnly: true
+          description: On a START ask only.
+        expiresAt:
+          type: string
+          format: date-time
+          readOnly: true
+        results:
+          type: array
+          readOnly: true
+          description: One per provider once the ask settles; empty until then.
+          items:
+            $ref: "#/components/schemas/Result"
+        endReason:
+          $ref: "#/components/schemas/EndReason"
+          readOnly: true
+          description: Left out unless the ask ended for a reason the CLI must report.
+        helpUrl:
+          type: string
+          format: uri
+          readOnly: true
+          description: |
+            With `endReason`: the matching problem `type` URI, a public help page.
+
+    ResultOutcome:
+      type: string
+      enum: [GRANTED, ADDED, DECLINED, FAILED]
+
+    ResultReason:
+      type: string
+      enum:
+        - REMOVED_BY_PERSON
+        - NOT_CONNECTED
+        - NOT_ALLOWED_BY_ORG
+        - PAUSED_BY_ORG
+        - PROMPT_DENIED
+        - CONSENT_EXPIRED
+        - PROVIDER_REFUSED
+
+    Result:
+      type: object
+      description: One provider's answer once an ask settles.
+      required: [provider, result]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+          readOnly: true
+        result:
+          $ref: "#/components/schemas/ResultOutcome"
+          readOnly: true
+        reason:
+          $ref: "#/components/schemas/ResultReason"
+          readOnly: true
+          description: Left out for `GRANTED` and `ADDED`.
+        expiresAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Left out when nothing was granted.
+        helpUrl:
+          type: string
+          format: uri
+          readOnly: true
+          description: Set with `PAUSED_BY_ORG`.
+        next:
+          type: string
+          readOnly: true
+          description: A human hint the CLI prints.
+          examples: ["connect at app.passbroker.io/acme/connections, then run passbroker add databricks"]
+
+    # --- Event stream ----------------------------------------------------------
+
+    SessionEvent:
+      description: The `data:` of one event.
+      oneOf:
+        - $ref: "#/components/schemas/SessionChangedEvent"
+        - $ref: "#/components/schemas/GrantChangedEvent"
+        - $ref: "#/components/schemas/AskSettledEvent"
+        - $ref: "#/components/schemas/SessionRevokedEvent"
+      discriminator:
+        propertyName: type
+        mapping:
+          session: "#/components/schemas/SessionChangedEvent"
+          grant: "#/components/schemas/GrantChangedEvent"
+          ask: "#/components/schemas/AskSettledEvent"
+          revoked: "#/components/schemas/SessionRevokedEvent"
+
+    SessionChangedEvent:
+      type: object
+      required: [type, session]
+      properties:
+        type:
+          type: string
+          enum: [session]
+          readOnly: true
+        session:
+          $ref: "#/components/schemas/Session"
+          readOnly: true
+
+    GrantChangedEvent:
+      type: object
+      required: [type, grant]
+      properties:
+        type:
+          type: string
+          enum: [grant]
+          readOnly: true
+        grant:
+          $ref: "#/components/schemas/Grant"
+          readOnly: true
+
+    AskSettledEvent:
+      type: object
+      required: [type, ask]
+      properties:
+        type:
+          type: string
+          enum: [ask]
+          readOnly: true
+        ask:
+          $ref: "#/components/schemas/Ask"
+          readOnly: true
+
+    SessionRevokedEvent:
+      type: object
+      required: [type, session]
+      properties:
+        type:
+          type: string
+          enum: [revoked]
+          readOnly: true
+        session:
+          $ref: "#/components/schemas/Session"
+          readOnly: true
+        reason:
+          type: string
+          enum: [MEMBER_SUSPENDED, ORG_PAUSED]
+          readOnly: true
+          description: Set when an organization action caused the revoke.
+        helpUrl:
+          type: string
+          format: uri
+          readOnly: true
+          description: With `reason`.
+        revokedBy:
+          type: string
+          readOnly: true
+          description: Who revoked, as the person's email. Left out when no person did.
+        revokedFrom:
+          type: string
+          enum: [PHONE, CONSOLE, MCP]
+          readOnly: true
+          description: The client the revoke came from. Left out when no person did.
+
+    # --- Requests --------------------------------------------------------------
+
+    CreateAskRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, providers]
+      properties:
+        kind:
+          type: string
+          enum: [ADD, EXTEND]
+        providers:
+          type: array
+          description: For `EXTEND`, empty means every granted provider.
+          items:
+            $ref: "#/components/schemas/NewAskProvider"
+
+    NewAskProvider:
+      type: object
+      additionalProperties: false
+      required: [provider, grantSeconds]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+        grantSeconds:
+          type: integer
+          minimum: 1
+          description: At most the session's `maxGrantSeconds`, and the provider's.
+
+    ConfirmClearedRequest:
+      type: object
+      additionalProperties: false
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          description: |
+            The providers whose hooks were cleared; empty for the whole session,
+            after a `revoked` event.
+          items:
+            $ref: "#/components/schemas/ProviderId"
+
+    # --- Tokens, catalog, config -----------------------------------------------
+
+    MintedToken:
+      description: A token in the provider's shape; `kind` says which.
+      oneOf:
+        - $ref: "#/components/schemas/OAuth2AccessToken"
+        - $ref: "#/components/schemas/AWSCredentials"
+        - $ref: "#/components/schemas/APIToken"
+      discriminator:
+        propertyName: kind
+        mapping:
+          OAUTH2_ACCESS_TOKEN: "#/components/schemas/OAuth2AccessToken"
+          AWS_CREDENTIALS: "#/components/schemas/AWSCredentials"
+          API_TOKEN: "#/components/schemas/APIToken"
+
+    OAuth2AccessToken:
+      type: object
+      description: For gcp, github, entra and databricks.
+      required: [provider, kind, accessToken, expiresAt, renewAfter]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+          readOnly: true
+        kind:
+          type: string
+          enum: [OAUTH2_ACCESS_TOKEN]
+          readOnly: true
+        accessToken:
+          type: string
+          readOnly: true
+        expiresAt:
+          type: string
+          format: date-time
+          readOnly: true
+        renewAfter:
+          type: string
+          format: date-time
+          readOnly: true
+          description: When to mint again (80% of the token's life).
+
+    AWSCredentials:
+      type: object
+      required: [provider, kind, accessKeyId, secretAccessKey, sessionToken, expiresAt, renewAfter]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+          readOnly: true
+        kind:
+          type: string
+          enum: [AWS_CREDENTIALS]
+          readOnly: true
+        accessKeyId:
+          type: string
+          readOnly: true
+        secretAccessKey:
+          type: string
+          readOnly: true
+        sessionToken:
+          type: string
+          readOnly: true
+        expiresAt:
+          type: string
+          format: date-time
+          readOnly: true
+        renewAfter:
+          type: string
+          format: date-time
+          readOnly: true
+          description: When to mint again (80% of the token's life).
+
+    APIToken:
+      type: object
+      description: A token with no expiry, so no `expiresAt` and no `renewAfter`.
+      required: [provider, kind, token]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+          readOnly: true
+        kind:
+          type: string
+          enum: [API_TOKEN]
+          readOnly: true
+        token:
+          type: string
+          readOnly: true
+
+    Delivery:
+      type: string
+      enum:
+        - TOKEN_FILE
+        - CREDENTIAL_PROCESS
+        - GIT_CREDENTIAL_HELPER
+        - METADATA_EMULATOR
+        - KUBE_EXEC
+        - ENV
+
+    Provider:
+      type: object
+      required: [id, displayName, deliveries, maxGrantSeconds, docsUrl]
+      properties:
+        id:
+          $ref: "#/components/schemas/ProviderId"
+          readOnly: true
+        displayName:
+          type: string
+          readOnly: true
+        deliveries:
+          type: array
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/Delivery"
+        maxGrantSeconds:
+          type: integer
+          readOnly: true
+          description: |
+            The longest grant for this provider on Free and Pro, at most 129600;
+            the session's own maximum is the Session's `maxGrantSeconds`.
+        docsUrl:
+          type: string
+          format: uri
+          readOnly: true
+
+    Config:
+      type: object
+      description: |
+        Every value is whole seconds. The CLI checks each against a sanity range
+        compiled into it and holds them in memory only.
+      required:
+        - askSeconds
+        - signupAskSeconds
+        - pollIntervalSeconds
+        - defaultGrantSeconds
+        - maxGrantSeconds
+        - accessTokenSeconds
+        - heartbeatSeconds
+        - staleSeconds
+        - fallbackPollSeconds
+        - failClosedSeconds
+        - maxWaitSeconds
+      properties:
+        askSeconds:
+          type: integer
+          readOnly: true
+          description: How long an ask and its code live. 300 today.
+        signupAskSeconds:
+          type: integer
+          readOnly: true
+          description: An ask's life once its code starts a sign-up. 900 today.
+        pollIntervalSeconds:
+          type: integer
+          readOnly: true
+          description: Operation 2's polling interval. 5 today.
+        defaultGrantSeconds:
+          type: integer
+          readOnly: true
+          description: The grant when the CLI names none. 1800 today.
+        maxGrantSeconds:
+          type: integer
+          readOnly: true
+          description: The longest grant any session on this broker can get. 129600 today.
+        accessTokenSeconds:
+          type: integer
+          readOnly: true
+          description: The session's access token. 600 today.
+        heartbeatSeconds:
+          type: integer
+          readOnly: true
+          description: The event stream's heartbeat. 15 today.
+        staleSeconds:
+          type: integer
+          readOnly: true
+          description: Silence after which the stream is stale. 45 today.
+        fallbackPollSeconds:
+          type: integer
+          readOnly: true
+          description: The poll fallback's interval. 15 today.
+        failClosedSeconds:
+          type: integer
+          readOnly: true
+          description: Time with neither stream nor poll before failing closed. 120 today.
+        maxWaitSeconds:
+          type: integer
+          readOnly: true
+          description: Operation 6's longest `waitSeconds`. 30 today.
+
+    ContractIndex:
+      type: object
+      required: [openapi, docs, oauthMetadata]
+      properties:
+        openapi:
+          type: string
+          format: uri
+          readOnly: true
+        docs:
+          type: string
+          format: uri
+          readOnly: true
+        oauthMetadata:
+          type: string
+          format: uri
+          readOnly: true
+
+    # --- Envelopes -------------------------------------------------------------
+
+    SessionEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: "#/components/schemas/Session"
+          readOnly: true
+        meta:
+          $ref: "#/components/schemas/Meta"
+          readOnly: true
+
+    AskEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: "#/components/schemas/Ask"
+          readOnly: true
+        meta:
+          $ref: "#/components/schemas/Meta"
+          readOnly: true
+
+    MintedTokenEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: "#/components/schemas/MintedToken"
+          readOnly: true
+        meta:
+          $ref: "#/components/schemas/Meta"
+          readOnly: true
+
+    ProviderListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          readOnly: true
+          items:
+            $ref: "#/components/schemas/Provider"
+        meta:
+          $ref: "#/components/schemas/Meta"
+          readOnly: true
+
+    ConfigEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: "#/components/schemas/Config"
+          readOnly: true
+        meta:
+          $ref: "#/components/schemas/Meta"
+          readOnly: true
+
+    IndexEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          $ref: "#/components/schemas/ContractIndex"
+          readOnly: true
+        meta:
+          $ref: "#/components/schemas/Meta"
+          readOnly: true
+
+    # --- Problems --------------------------------------------------------------
+
+    ProblemType:
+      type: string
+      format: uri-reference
+      description: |
+        The problem's URI, the only member clients branch on. Each dereferences (it
+        may redirect) to a public help page. `number-mismatch` is a help page only:
+        no route returns it, and it is the `helpUrl` of an ask ended by
+        `NUMBER_MISMATCH`.
+      enum:
+        - https://api.passbroker.io/problems/session-over
+        - https://api.passbroker.io/problems/grant-not-active
+        - https://api.passbroker.io/problems/ask-pending
+        - https://api.passbroker.io/problems/grant-not-revoked
+        - https://api.passbroker.io/problems/provider-unknown
+        - https://api.passbroker.io/problems/grant-too-long
+        - https://api.passbroker.io/problems/provider-refused
+        - https://api.passbroker.io/problems/cli-too-old
+        - https://api.passbroker.io/problems/attestation-invalid
+        - https://api.passbroker.io/problems/dpop-proof-invalid
+        - https://api.passbroker.io/problems/idempotency-key-malformed
+        - https://api.passbroker.io/problems/idempotency-key-reused
+        - https://api.passbroker.io/problems/validation-error
+        - https://api.passbroker.io/problems/org-suspended
+        - https://api.passbroker.io/problems/org-paused
+        - https://api.passbroker.io/problems/member-suspended
+        - https://api.passbroker.io/problems/provider-paused
+        - https://api.passbroker.io/problems/number-mismatch
+        - about:blank
+      x-enum-varnames:
+        - SessionOver
+        - GrantNotActive
+        - AskPending
+        - GrantNotRevoked
+        - ProviderUnknown
+        - GrantTooLong
+        - ProviderRefused
+        - CLITooOld
+        - AttestationInvalid
+        - DPoPProofInvalid
+        - IdempotencyKeyMalformed
+        - IdempotencyKeyReused
+        - ValidationError
+        - OrgSuspended
+        - OrgPaused
+        - MemberSuspended
+        - ProviderPaused
+        - NumberMismatch
+        - AboutBlank
+
+    Problem:
+      type: object
+      description: |
+        RFC 9457 problem details. The members after `instance` are extensions; each
+        says which types carry it.
+      required: [type, title, status, instance]
+      properties:
+        type:
+          $ref: "#/components/schemas/ProblemType"
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+          description: The same for every occurrence of a `type`.
+        status:
+          type: integer
+          readOnly: true
+          description: The HTTP status code.
+        detail:
+          type: string
+          readOnly: true
+          description: |
+            This occurrence, for a person. `attestation-invalid` names the check
+            that failed; `provider-refused` carries the provider's error.
+        instance:
+          type: string
+          format: uri
+          readOnly: true
+          description: The `Passbroker-Request-Id`, as `urn:uuid:<id>`.
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+          readOnly: true
+          description: |
+            `provider-unknown`, `grant-not-active`, `grant-not-revoked`,
+            `grant-too-long`, `provider-refused`.
+        revokedReason:
+          $ref: "#/components/schemas/RefusalReason"
+          readOnly: true
+          description: "`grant-not-active`: the grant's, when it has one."
+        helpUrl:
+          type: string
+          format: uri
+          readOnly: true
+          description: "`grant-not-active` with a `revokedReason`."
+        maxGrantSeconds:
+          type: integer
+          readOnly: true
+          description: "`grant-too-long`: the maximum that applies."
+        askId:
+          type: string
+          format: uuid
+          readOnly: true
+          description: "`ask-pending`: the open ask."
+        number:
+          $ref: "#/components/schemas/AskNumber"
+          readOnly: true
+          description: "`ask-pending`: the open ask's number."
+        minimumCli:
+          type: string
+          readOnly: true
+          description: "`cli-too-old`: the oldest CLI this broker accepts."
+        errors:
+          type: array
+          readOnly: true
+          description: "`validation-error`, and `idempotency-key-malformed` with a `header`."
+          items:
+            $ref: "#/components/schemas/ProblemError"
+
+    ProblemError:
+      type: object
+      description: One failure, with exactly one of `pointer`, `parameter` or `header`.
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          readOnly: true
+        pointer:
+          type: string
+          readOnly: true
+          description: JSON Pointer into the request body (`#/providers/0/grantSeconds`).
+        parameter:
+          type: string
+          readOnly: true
+          description: Query or path parameter name.
+        header:
+          type: string
+          readOnly: true
+          description: Request header name.
+
+    # --- OAuth (RFC 6749, 7009, 8414, 8628, 9449) ------------------------------
+
+    OAuthMetadata:
+      type: object
+      required: [issuer, device_authorization_endpoint, token_endpoint, revocation_endpoint]
+      properties:
+        issuer:
+          type: string
+          format: uri
+          readOnly: true
+        device_authorization_endpoint:
+          type: string
+          format: uri
+          readOnly: true
+        token_endpoint:
+          type: string
+          format: uri
+          readOnly: true
+        revocation_endpoint:
+          type: string
+          format: uri
+          readOnly: true
+        grant_types_supported:
+          type: array
+          readOnly: true
+          items:
+            type: string
+        response_types_supported:
+          type: array
+          readOnly: true
+          items:
+            type: string
+        token_endpoint_auth_methods_supported:
+          type: array
+          readOnly: true
+          items:
+            type: string
+        dpop_signing_alg_values_supported:
+          type: array
+          readOnly: true
+          items:
+            type: string
+
+    DeviceAuthorizationRequest:
+      type: object
+      required: [client_id, session_name, source, dpop_jkt]
+      properties:
+        client_id:
+          type: string
+          enum: [passbroker-cli]
+        scope:
+          type: string
+          enum: [session]
+        providers:
+          type: string
+          description: |
+            Space-separated catalog ids (`gcp github`), or empty for the
+            organization's defaults. Empty on a sample.
+        grant_seconds:
+          type: integer
+          minimum: 1
+          description: |
+            The requested grant; omitted, `defaultGrantSeconds`. Past the config's
+            `maxGrantSeconds` is `invalid_request`.
+        session_name:
+          type: string
+          description: The CLI's proposal.
+          minLength: 1
+          maxLength: 48
+          pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
+        source:
+          $ref: "#/components/schemas/Source"
+          description: Sent as compact JSON.
+        organization:
+          type: string
+          description: Organization slug, if `--org` or `.passbroker.yaml` set one.
+        login_hint:
+          type: string
+          description: |
+            Who should approve, so the broker can push to them: a sign-in email, a
+            username or an account id. Untrusted, and rate-limited.
+        local_declines:
+          type: array
+          description: |
+            Providers the CLI already declined on this machine, so the approval
+            screen shows them greyed. Sent as a JSON list.
+          items:
+            $ref: "#/components/schemas/LocalDecline"
+        sample:
+          type: boolean
+          description: |
+            A sample approval that grants nothing. `providers` must be empty.
+            Approving ends the session with no grants.
+        dpop_jkt:
+          type: string
+          description: |
+            RFC 9449 §10 thumbprint of the session key, so only this key can redeem
+            the device code.
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        attestation:
+          type: string
+          description: |
+            The platform's token, sent once. The grant never outlives it. Sent with
+            `attestation_type`.
+        attestation_type:
+          type: string
+          description: |
+            `claude`, a Claude Code session JWT; `github-oidc`, a GitHub Actions
+            OIDC token.
+          enum: [claude, github-oidc]
+
+    LocalDecline:
+      type: object
+      required: [provider, reason]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderId"
+        reason:
+          type: string
+          description: "`SIGNED_IN_AS_ANOTHER`: the tool is signed in as someone else."
+          enum: [SIGNED_IN_AS_ANOTHER]
+
+    DeviceAuthorizationResponse:
+      type: object
+      required:
+        - device_code
+        - user_code
+        - verification_uri
+        - verification_uri_complete
+        - expires_in
+        - interval
+        - number
+        - session_id
+        - session_name
+      properties:
+        device_code:
+          type: string
+          readOnly: true
+        user_code:
+          $ref: "#/components/schemas/UserCode"
+          readOnly: true
+        verification_uri:
+          type: string
+          format: uri
+          readOnly: true
+        verification_uri_complete:
+          type: string
+          format: uri
+          readOnly: true
+          description: With no account yet, this lands on sign-up.
+        expires_in:
+          type: integer
+          readOnly: true
+          description: "`askSeconds`."
+        interval:
+          type: integer
+          readOnly: true
+          description: "`pollIntervalSeconds`."
+        number:
+          $ref: "#/components/schemas/AskNumber"
+          readOnly: true
+          description: |
+            Set whenever the request carried a `login_hint` or an attestation,
+            whether or not a push goes out; empty otherwise.
+        session_id:
+          type: string
+          format: uuid
+          readOnly: true
+        session_name:
+          type: string
+          readOnly: true
+
+    TokenRequest:
+      oneOf:
+        - $ref: "#/components/schemas/DeviceCodeTokenRequest"
+        - $ref: "#/components/schemas/RefreshTokenRequest"
+      discriminator:
+        propertyName: grant_type
+        mapping:
+          urn:ietf:params:oauth:grant-type:device_code: "#/components/schemas/DeviceCodeTokenRequest"
+          refresh_token: "#/components/schemas/RefreshTokenRequest"
+
+    DeviceCodeTokenRequest:
+      type: object
+      required: [grant_type, device_code, client_id]
+      properties:
+        grant_type:
+          type: string
+          enum: ["urn:ietf:params:oauth:grant-type:device_code"]
+          x-enum-varnames: [DeviceCodeGrant]
+        device_code:
+          type: string
+        client_id:
+          type: string
+          enum: [passbroker-cli]
+
+    RefreshTokenRequest:
+      type: object
+      required: [grant_type, refresh_token]
+      properties:
+        grant_type:
+          type: string
+          enum: [refresh_token]
+          x-enum-varnames: [RefreshTokenGrant]
+        refresh_token:
+          type: string
+        client_id:
+          type: string
+          enum: [passbroker-cli]
+
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+          readOnly: true
+        token_type:
+          type: string
+          enum: [DPoP]
+          readOnly: true
+        expires_in:
+          type: integer
+          readOnly: true
+        refresh_token:
+          type: string
+          readOnly: true
+          description: |
+            DPoP-bound; works while the session is `ACTIVE`. Left out for a sample.
+        session:
+          $ref: "#/components/schemas/Session"
+          readOnly: true
+          description: On polling success.
+
+    RevocationRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: The device code.
+        token_type_hint:
+          type: string
+          enum: [device_code]
+        client_id:
+          type: string
+          enum: [passbroker-cli]
+
+    OAuthError:
+      type: object
+      description: RFC 6749 §5.2, with the extension members the flows name.
+      required: [error]
+      properties:
+        error:
+          type: string
+          readOnly: true
+          enum:
+            - authorization_pending
+            - slow_down
+            - access_denied
+            - expired_token
+            - invalid_grant
+            - invalid_request
+            - invalid_client
+            - invalid_scope
+            - unsupported_grant_type
+            - invalid_dpop_proof
+            - temporarily_unavailable
+            - cli-too-old
+            - attestation-invalid
+        error_description:
+          type: string
+          readOnly: true
+        expires_in:
+          type: integer
+          readOnly: true
+          description: |
+            `authorization_pending` while a sign-up is under way: the time left.
+        results:
+          type: array
+          readOnly: true
+          description: "`access_denied`: the per-provider block."
+          items:
+            $ref: "#/components/schemas/Result"
+        end_reason:
+          $ref: "#/components/schemas/EndReason"
+          readOnly: true
+          description: "`access_denied` for a refusal or a number mismatch."
+        help_url:
+          type: string
+          format: uri
+          readOnly: true
+          description: With `end_reason`.
+        minimum_cli:
+          type: string
+          readOnly: true
+          description: "`cli-too-old`: the oldest CLI this broker accepts."

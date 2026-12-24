@@ -670,7 +670,8 @@ Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx
 Go (pinned in `.go-version` to the latest patch of the line triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
 `AreaPrinter` for the live area, go-pretty tables (`StyleLight`), `goccy/go-yaml`,
 `oapi-codegen` types for session/v1, golangci-lint v2
-with gosec, `govulncheck` blocking. Layout: `cmd/passbroker`, `cmd/fakebroker`,
+with gosec, `govulncheck` blocking; for the contract, Redocly lint (Node, a build
+tool only) and `oasdiff breaking`. Layout: `cmd/passbroker`, `cmd/fakebroker`,
 `internal/{cli,config,platform,session,broker,watch,serve,adapter/*,redact,buildinfo,fakebroker}`,
 `conformance/`, `openapi/`, `skills/`, `hooks/`, `.claude-plugin/`, `man/`.
 Tests: fakes over mocks; golden files for every flow above; fake provider binaries
@@ -684,6 +685,9 @@ does something the core verb can't:
 |---|---|
 | `build` | `go build -o bin/ ./cmd/...`, stamped with the build version ([Output](#output)): `bin/passbroker` and `bin/fakebroker` in one compile |
 | `vuln` | `govulncheck ./...`, part of `ci` |
+| `generate` | writes the session/v1 Go types (`internal/broker/gen`) from [`openapi/session-v1.yaml`](../openapi/session-v1.yaml), in the `##@ Contract` section |
+| `generate-check`, `openapi-lint`, `openapi-compat` | the types are current, the document lints clean, `compat.yaml` matches its version; part of `lint` |
+| `openapi-breaking` | `oasdiff breaking` against the last release tag, part of `ci` |
 | `fake-run` | `build`, then serves the fake on `127.0.0.1:8787` with `FAKE_ARGS`, in its own `##@ Fake broker` section ([fake-broker.md](fake-broker.md)) |
 
 No per-binary build or test targets: it's one Go module, both binaries compile
