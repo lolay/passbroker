@@ -46,7 +46,7 @@ the working CLI through m7. Releases before it carry checksums only.
 | Id | What | From | To | Artifact |
 |---|---|---|---|---|
 | H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` approved (their Status lines, 2026-12-21) |
-| H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.2.0`: `openapi/session-v1.yaml`, `conformance/`, `internal/fakebroker` |
+| H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.2.0`: `openapi/session-v1.yaml`, `compat.yaml`, `conformance/`, `internal/fakebroker` |
 | H3 | Hosted broker serves session/v1 on dev | hosted broker | this repo m7 | `https://api.passbroker.dev` passing `conformance/` at `v0.2.0`+, web approve, a Google connection |
 | H4 | CLI with the gcp adapter released | this repo m5 | the joint GCP end-to-end test | tag `v0.4.0` |
 | H5 | Dogfooding starts | joint test | this repo m8 and the hosted broker's later milestones | the Owner's own agent sessions running on the hosted broker in production |
@@ -145,7 +145,9 @@ that proves it. Tag `v0.2.0` is H2.
 `openapi/session-v1.yaml` (OpenAPI 3.1) from [session-v1.md](session-v1.md): every
 operation, schema, enum and problem type; `readOnly` on output fields. Generated
 Go types (`oapi-codegen`, types only) under `internal/broker/gen`. CI: Spectral
-lint (or `redocly lint`) and `oasdiff breaking` against the last tag. Check: lint
+lint (or `redocly lint`) and `oasdiff breaking` against the last tag. `compat.yaml`
+with the contract version and `minimumCli` ([session-v1.md](session-v1.md) "Which
+CLI works with which broker"), and CI checking it matches `info.version`. Check: lint
 clean; `make generate` leaves no diff.
 
 #### ⬜ s2 - Fake broker core
