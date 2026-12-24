@@ -26,7 +26,8 @@ Today that means pasting a long-lived key into an environment variable and hopin
 you approve on your phone, and plain `gcloud`, `gh`, `git`, `aws` and `kubectl` on
 that machine act as you for a grant you chose: 30 minutes by default, up to 36
 hours for a long unattended run. Revoke it from your phone and the machine's hooks
-are cleared within a second; a token a tool already holds lives only minutes.
+are cleared within a second; a token a tool already read lasts until it expires,
+usually within the hour.
 Nothing wraps your tools and nothing long-lived is left behind.
 
 ```text
