@@ -31,6 +31,8 @@ notes settled.
   `kubectl` and the SDKs act as the person. No `exec`, no `shell`, no `env` to
   source.
 - **Someone else's login is never touched.** That provider is declined with the fix.
+  A login a Passbroker session left behind isn't someone else's: the CLI replaces it
+  (F4).
 - **Fail closed, clean up always.** `end` is idempotent and works offline.
 
 ## Commands
@@ -209,7 +211,8 @@ sooner (Google Cloud session control, IAM Identity Center's session duration). B
 
 The mock output below is the contract for golden tests. Marks are one column wide,
 never emoji: `⠋` asking (cyan), `✓` granted (green), `+` added (green), `–`
-platform-provided (grey), `⊘` declined (grey), `✗` failed or revoked (red).
+platform-provided (grey), `⊘` declined (grey), `↺` replaced a Passbroker leftover
+(grey), `✗` failed or revoked (red).
 
 ### F1. First start, on a terminal
 
@@ -299,6 +302,27 @@ Once the person starts signing up, the countdown follows the broker's `expires_i
 Decided before the ask is sent: that provider is left out of the ask, sent as a
 `local_declines` entry so the approval screen shows it greyed with the reason, and
 reported, so the person isn't asked for something the CLI won't install.
+
+A sign-in Passbroker made is not someone else's, whoever approved it (decided by the
+Owner 2026-12-24). The CLI knows its own by the marker each adapter writes into the
+tool's config: the Passbroker-named gcloud configuration, a git or gh helper that
+runs `passbroker`, the `passbroker` AWS profile, a kubeconfig `exec` user that runs
+`passbroker`. Not by the manifest alone, since an ephemeral machine may have lost
+the config directory that wrote it. When the session that wrote it is the live one
+in this config directory, `start` names it, as a second `start` always does.
+Otherwise it's a leftover (an `end` that never ran, a lost config directory, an
+earlier person on a shared machine): the CLI signs it out, restoring the prior
+values from that session's `written.json` when it can find it and removing only
+Passbroker's entries when it can't, puts the provider in the ask as usual, and
+reports it:
+
+```text
+  ↺ replaced    gcp      a previous Passbroker sign-in (sam@example.com, session quiet-heron)
+```
+
+The leftover's tokens are short-lived and its session has ended or lost the key it
+mints with, so signing it out takes nothing live from anyone. Only a sign-in
+with no Passbroker marker is declined.
 
 ### F5. Add, extend, end
 
@@ -543,7 +567,8 @@ comes back.
 ## Adapters
 
 One package per delivery under `internal/adapter/`, each with `Install(grant)`,
-`Refresh(token)`, `Clear()`, and a check for an existing foreign login. Order of
+`Refresh(token)`, `Clear()`, and a check for an existing login that tells a
+foreign one (declined) from a Passbroker leftover (replaced, F4). Order of
 work follows the roadmap:
 
 | Adapter | Providers | Writes |
