@@ -12,22 +12,37 @@ build and test loop, and what we expect of a pull request.
 
 ## Setup
 
-You need Git and Go: the version in [`.go-version`](./.go-version) is the one we
-build and test with, and the `go` line in [`go.mod`](./go.mod) is the oldest that
-builds passbroker.
+You need Git, make and Go: the version in [`.go-version`](./.go-version) is the
+one we build and test with, and the `go` line in [`go.mod`](./go.mod) is the
+oldest that builds passbroker. The linter and the vulnerability scanner come with
+the module, so there is nothing else to install.
 
 ```sh
 git clone https://github.com/lolay/passbroker.git
 cd passbroker
-go mod download
+make init      # download Go modules, the tools included
+make doctor    # check your environment (needs triage and goreleaser)
 ```
+
+`make doctor` runs [`triage`](https://github.com/lolay/triage)
+(`brew install lolay/tap/triage`) against [`triage.yaml`](./triage.yaml) and says
+what is missing and how to install it.
 
 ## Build and test
 
+The [`Makefile`](./Makefile) is the source of truth: humans, agents and CI run
+the same targets. `make help` lists them and [`Makefile.md`](./Makefile.md) is the
+reference.
+
 ```sh
-go build ./...
-go test ./...
+make build     # compile bin/passbroker
+make test      # go test -race -cover ./...
+make format    # apply gofmt and goimports, tidy go.mod
+make ci        # build, lint, test, vuln: run it before you push
 ```
+
+CI runs `make ci` and `make doctor STRICT=1` on every pull request, and builds and
+tests on the oldest supported Go.
 
 ## Design first
 

@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/lolay/triage/main/schema/triage.schema.json
+# triage.yaml: triage checks passbroker's dev environment.
+#
+# `make doctor` runs the default profile; `make doctor STRICT=1` makes warnings
+# fail, which CI does. golangci-lint, govulncheck and oapi-codegen are `tool`
+# dependencies in go.mod, so Go is all they need.
+#
+# Profile hierarchy:
+#   base    - git + go
+#   default - extends base, adds goreleaser
+#   release - same as default
+
+base:
+  - group: Core
+    items:
+      - tool: git
+        hint: https://git-scm.com
+  - group: Toolchain
+    items:
+      - tool: go
+        # Floor: the go line in go.mod (change both together). Below the pin in
+        # .go-version is a warning.
+        version: ">=1.26.0"
+        recommended_from: .go-version
+        hint: https://go.dev/dl
+
+default:
+  extends: [base]
+  add:
+    - group: Release
+      items:
+        - tool: goreleaser
+          version: ">=2"
+          hint: brew install goreleaser
+
+release:
+  extends: [default]

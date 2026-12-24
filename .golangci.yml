@@ -1,0 +1,32 @@
+# golangci-lint configuration (v2 schema). golangci-lint is a `tool` dependency
+# in go.mod; `make lint` runs it.
+#
+# Linters: the v2 "standard" set (errcheck, govet with every analyzer,
+# ineffassign, staticcheck, unused) plus bodyclose, errorlint, gosec, misspell,
+# modernize and revive, with gofmt and goimports as formatters.
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - modernize
+    - revive
+  settings:
+    govet:
+      enable-all: true
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/lolay/passbroker

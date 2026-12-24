@@ -682,7 +682,8 @@ does something the core verb can't:
 
 | Target | Does |
 |---|---|
-| `build` | `go build -o bin/ ./cmd/...`: `bin/passbroker` and `bin/fakebroker` in one compile |
+| `build` | `go build -o bin/ ./cmd/...`, stamped with the build version ([Output](#output)): `bin/passbroker` and `bin/fakebroker` in one compile |
+| `vuln` | `govulncheck ./...`, part of `ci` |
 | `fake-run` | `build`, then serves the fake on `127.0.0.1:8787` with `FAKE_ARGS`, in its own `##@ Fake broker` section ([fake-broker.md](fake-broker.md)) |
 
 No per-binary build or test targets: it's one Go module, both binaries compile

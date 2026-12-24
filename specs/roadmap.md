@@ -1,7 +1,7 @@
 # Roadmap
 
 Status: approved 2026-12-24 (the Owner's review). m1 is done; m2 is being built (s1
-is done). Owner: not needed.
+and s2 are done, s3 and s4 are not). Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -152,7 +152,7 @@ m1; s1 checks the `## Docs` map), `SECURITY.md`, `CONTRIBUTING.md`, `.gitignore`
 `.triage/`, `dist/`). Squash-merge only. Check:
 `go build ./...`.
 
-#### ⬜ s2 - Makefile, doctor and CI
+#### ✅ s2 - Makefile, doctor and CI
 
 Makefile with the standard verbs (`help`, `init`, `doctor`, `build`, `lint`,
 `format`, `test`, `ci`, `pre-commit`, `clean`, `gh-runs-*`, `bump`, `release`,
