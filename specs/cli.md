@@ -555,7 +555,7 @@ published at `schema/passbroker.schema.json`.
 ## `serve`
 
 Headless, started detached by `start` (and by `add` if it died), stopped by `end`,
-exits on its own when the last grant ends. Four jobs:
+exits on its own when the last grant ends. Five jobs:
 
 1. **Finish the start.** While the START ask is open, poll session-v1 operation 2
    with the device code from `session.json`, write the tokens there when it settles,
@@ -572,9 +572,18 @@ exits on its own when the last grant ends. Four jobs:
    fallback, and on a revoke clear the affected hooks within a second, confirm it
    to the broker (operation 11, so the person's screen moves from Revoking to
    Revoked), print the reason, and exit when nothing is left.
+5. **Hold the broker's config** (session-v1 operation 12) for the session. `serve`
+   fetches it from the broker itself at startup and again when its copy expires,
+   and answers the other commands over its socket, so a run of `status`, `add`,
+   `extend` and `token` makes no config call of its own. A command with no `serve`
+   running (`start` before it launches `serve`, `doctor` or `status` with no
+   session) fetches it once for that process. Only `serve` uses the
+   security-relevant fields (the stream timings and `failClosedSeconds`), and it
+   never takes them from anyone but the broker; the short commands use only
+   defaults and pre-checks the broker enforces again anyway.
 
-Fails closed: two minutes with neither stream nor poll clears every hook until one
-comes back.
+Fails closed: `failClosedSeconds` (two minutes today) with neither stream nor poll
+clears every hook until one comes back.
 
 ## Adapters
 

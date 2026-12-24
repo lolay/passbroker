@@ -252,7 +252,7 @@ RFC 8628 §6.1's guidance (decided 2026-12-21).
 | 9 | End session | `end` | DPoP |
 | 10 | Provider catalog | `doctor`, `status` | none |
 | 11 | Confirm cleared | `serve` | DPoP |
-| 12 | Broker config | every command, first; `serve` again as it expires | none |
+| 12 | Broker config | `serve` at startup and as it expires; a command only when no `serve` is running | none |
 
 ## HTTP binding
 
@@ -445,8 +445,9 @@ against a sanity range compiled into the CLI (a missing or out-of-range value fa
 the call, exit `1`, so a broken broker can't switch off fail-closed), and keeps it
 in the process's memory only: never in the config directory, an environment
 variable, a flag or a file, so an agent or another process on the machine can't
-change it. `serve` refetches when its copy expires and keeps the last good one if
-that fails. The fake broker serves its own, set by its flags.
+change it. `serve`, the resident process, holds the session's copy: it refetches
+when its copy expires, keeps the last good one if that fails, and answers the other
+commands over its socket, so they don't call the broker for it (cli.md "`serve`"). The fake broker serves its own, set by its flags.
 
 ## Errors
 
