@@ -3,8 +3,8 @@
 Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far
 (roadmap m2): the root command with `--help`, `--version`, `--quiet`, `--no-color`,
 `help`, `completion` and `man`. `status`, `start`, `add`, `extend`, `end`, `token`,
-`config` and `serve` are stubs until m4: they take any arguments and flags and exit
-`3` with `not built yet`. Everything else below is planned.
+`config` and `serve` are stubs until m4: they take any arguments, and any flags
+after the command name, and exit `3` with `not built yet`. Everything else below is planned.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the
 person's identity at each provider for a short, approved, revocable grant. It speaks

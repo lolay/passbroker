@@ -20,6 +20,9 @@ func run() int {
 	// Ctrl-C and SIGTERM cancel the context, and the run exits 130.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// A second signal gets the default behavior, so a command that isn't
+	// watching the context can still be stopped.
+	context.AfterFunc(ctx, stop)
 
 	c := cli.New(cli.Streams{In: os.Stdin, Out: os.Stdout, Err: os.Stderr})
 	return c.Run(ctx, os.Args[1:])
