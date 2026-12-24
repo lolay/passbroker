@@ -39,13 +39,13 @@ notes settled.
 
 ```
 passbroker status  [--wait] [--json]
-passbroker start   [provider...] [--for 30m] [--org acme] [--name brave-otter] [--no-wait] [--no-qr] [--json]
+passbroker start   [provider...] [--for 30m] [--org acme] [--name brave-otter] [--no-wait] [--no-qr] [--qr-file qr.png] [--json]
 passbroker add     <provider...> [--for 30m] [--no-wait] [--json]
 passbroker extend  [provider...] [--for 30m] [--no-wait] [--json]
 passbroker end     [--json]
 passbroker token   <provider> [--for-hook git|kube]
 passbroker doctor  [--json]
-passbroker try     [--no-qr] [--json]
+passbroker try     [--no-qr] [--qr-file qr.png] [--json]
 passbroker help    [command | agents | providers]
 passbroker completion <bash|zsh|fish|powershell>
 passbroker man
@@ -249,6 +249,12 @@ account (push path) the right-hand text leads with `Sent to your phone: pick 42`
 and the code lines follow. `--no-qr` drops the QR; it's never printed when stdout
 isn't a terminal.
 
+`--qr-file <path>` also writes the QR as a PNG of the link to that path, for an
+agent whose chat can show an image (decided by the Owner 2026-12-24, Q5). It's off by
+default: a person at a terminal gets the inline QR above, and the agent guide tells
+agents to pass the flag. The CLI deletes the file when the ask ends (approved,
+cancelled, expired) and won't overwrite a file it didn't write (exit `2`).
+
 ### F2. Agent start, output only at exit
 
 ```text
@@ -257,6 +263,8 @@ passbroker · session brave-otter (claude, lolay/agent-images)
 Approve: https://app.passbroker.io/a/K7QX9P2M (or enter K7QX-9P2M in the Passbroker app)
 Next: passbroker status --wait
 ```
+
+With `--qr-file`, a line `QR: /tmp/passbroker-qr.png` follows the approve line.
 
 Exit `0` with the ask open. The agent relays the link (or calls the hosted
 connector's `approve` tool), then:
@@ -428,7 +436,8 @@ a reason (F6), so the session's terminal says why access stopped.
     {"provider": "gcp", "result": "GRANTED", "reason": "", "expiresAt": "2026-12-09T14:32:00Z", "next": ""}]}
   ```
 
-  With `--no-wait` the `ask` is present and `providers` shows `PENDING`. A refused
+  With `--no-wait` the `ask` is present and `providers` shows `PENDING`. With
+  `--qr-file`, `ask` adds `"qrFile"`, the absolute path. A refused
   or mismatched ask adds `"endReason"` and `"helpUrl"` to `ask`, and a paused
   provider's entry has `"reason": "PAUSED_BY_ORG"` and its `helpUrl`.
 - **`--quiet`** drops everything but errors and the final one-line summary.
@@ -593,7 +602,9 @@ The plugin lives in this repo, which is its own marketplace
 
 - **Skill** `skills/passbroker/SKILL.md`: the agent guide, the same text as
   `passbroker help agents`. Status first; `start` or `add` with `--no-wait`; relay
-  the approve link (or the number, on a push) or call the connector's `approve`; `status --wait`; use what was
+  the approve link (or the number, on a push) or call the connector's `approve`; when
+  the harness can show the person an image, pass `--qr-file` and show that PNG
+  beside the link, never in place of it; `status --wait`; use what was
   granted and say what was declined; `add` instead of working around a missing
   grant; for a long unattended run, ask for the whole length up front with `--for`
   (up to 36 hours), then `extend` before it runs out; on exit `5` stop asking, tell
@@ -678,3 +689,9 @@ something needs one binary alone and `build` won't do.
   policy on Enterprise, a `local` session the same; past that, `extend`
   (Recommended). (b) 24 hours, as the design notes had it. Answered: (a), decided by
   the Owner 2026-12-21 ([session-v1.md](session-v1.md) Q8).
+- **Q5. A QR an agent can show.** In an agent stdout isn't a terminal, so no inline
+  QR. (a) A QR image as a PNG file the agent shows beside the link (Recommended).
+  (b) The broker serves the image at a URL to embed, which many chats won't load.
+  (c) The link only. Answered: (a), decided by the Owner 2026-12-24, behind
+  `--qr-file` so a person at a terminal keeps the inline QR by default; the hosted
+  connector's `approve` returns the same QR as an MCP image.
