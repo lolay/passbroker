@@ -15,8 +15,10 @@ side's plan. Both repos use the same handoff ids.
 
 ```mermaid
 flowchart LR
-    m1[m1 Design specs] --> m2[m2 Scaffold + release]
+    m1[m1 Design specs] --> m2[m2 Scaffold, s1 to s3]
     m2 --> m3[m3 Contract + fake broker]
+    m2 --> m2r[m2 s4 Release pipeline]
+    m2r -. every tag .-> R((releases))
     m3 --> m4[m4 Session steps on the fake]
     m4 --> m5[m5 First adapters + doctor]
     m4 --> m6[m6 Plugin + agent guide]
@@ -31,6 +33,12 @@ flowchart LR
 
 m5 and m6 run in parallel. Everything up to m6 needs nothing from the hosted
 broker: the fake stands in for it.
+
+**The release pipeline runs beside the build** (decided by the Owner 2026-12-24).
+m3 starts once m2's s1 to s3 land; m2's s4 (release and publish) goes on in
+parallel, waiting only for the Owner's three tokens and their dispatch of `v0.1.0`.
+Nothing in m3 to m6 builds on it. Every tag goes through it, so the releases (and
+H2's `v0.2.0`) wait for s4, while the code behind them doesn't.
 
 ## The launchable bar
 
@@ -68,6 +76,38 @@ it. `AGENTS.md` carries `Merge deploys: nothing` (the Owner approved it
 2026-12-09), so a run merges low-risk PRs here; m2 lands the risk-floor files
 (workflows, release scripts, dependencies) early and in their own PRs so later ones
 clear the merge gate.
+
+**Optimistic by default** (decided by the Owner 2026-12-24). The run doesn't wait on
+the Owner to keep building. What only the Owner can do (merging a risk-floor PR,
+dispatching a release, a sign-off, a hand-run check) is batched for the next
+sitting; the root tells the Owner what landed and what's waiting, and carries on
+with everything that doesn't depend on it. Later work that needs an unmerged PR
+stacks on its branch (git.md "Stacked PRs") rather than waiting for the merge. A
+sign-off or hand-run check gates the release or handoff it belongs to, never the
+next milestone's code. What still parks a step (only that step; the rest goes on):
+
+- **One-way actions:** publishing a release or tag (public the moment it exists),
+  a prod deploy, spending money, sending anything to people, and changing
+  session/v1 once a tag has shipped it.
+- **Risk-floor merges:** workflows, dependencies, release scripts, the OpenAPI
+  document and `compat.yaml`, `AGENTS.md`. The Owner merges them; work stacks on
+  them meanwhile.
+- **What only the Owner has:** the release tokens, signing certificates, their own
+  machines with real credentials (m5's Tart check), the joint GCP sign-off (m7) and
+  the switch to dogfooding (H5).
+- **A handoff another repo waits on:** the commercial repo takes session/v1 only by
+  tag, so H2's `v0.2.0` (s4, the tokens and a dispatch) gates the hosted broker's
+  session/v1 work there. The tokens are preflight for that reason: added before
+  the run, s4 never waits.
+- **A major deviation from the approved specs** is the one thing that stops for
+  the Owner's feedback: building shows the spec is wrong or silent on a contract,
+  the data model, a security boundary or a flow. The root drafts the spec fix and
+  asks, and builds on around it. A minor gap (a name, a message, an obvious
+  omission) it fixes in the spec in the same PR and reports at the check-in.
+- **Not optimism at all:** red CI is fixed, never merged around; a test is never
+  skipped or weakened to get green; a failure the root can't attribute and a
+  budget overrun go to the Owner, as the standards already say.
+
 brew and scoop installs are checked on macOS and Windows runners in CI, so a
 release's check needs no machine of the Owner's.
 
@@ -77,7 +117,7 @@ asked for along the way:
 | Milestone | The Owner |
 |---|---|
 | m1 | Approves the specs (H1) |
-| m2 | Adds `RELEASE_TAG_PAT`, `HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN`; merges the risk-floor PRs; dispatches Release `v0.1.0` |
+| m2 | Adds `RELEASE_TAG_PAT`, `HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN` (preflight, before the run); merges the risk-floor PRs; dispatches Release `v0.1.0` when s4 is in. None of it holds up m3 |
 | m3 | Reviews the contract PR (`[study]`, public once tagged); dispatches `v0.2.0` (H2) |
 | m4 | Dispatches `v0.3.0` |
 | m5 | Runs the Tart VM check with real gcloud tokens from the Mac; dispatches `v0.4.0` (H4) |
@@ -132,8 +172,9 @@ checksums), `scripts/publish-formula.sh` + `passbroker.rb.tmpl`,
 `scripts/publish-scoop.sh` + `passbroker.json.tmpl` (ghx's, renamed), `release.yml`
 and `publish.yml`, `specs/releasing.md`. The Owner adds `RELEASE_TAG_PAT`,
 `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN` (by hand), then dispatches Release
-`level=minor`. Rows for passbroker in the tap's and bucket's READMEs. Check: `v0.1.0`
-installs from all three channels and `passbroker --version` matches.
+`level=minor`. Rows for passbroker in the tap's and bucket's READMEs. Runs beside
+m3 onward, not before it. Check: `v0.1.0` installs from all three channels and
+`passbroker --version` matches.
 
 ### ⬜ m3 - Contract and fake broker
 
