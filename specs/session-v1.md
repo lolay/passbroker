@@ -267,6 +267,11 @@ package reads). OAuth endpoints sit at `/oauth/...` and are discovered from
 `/.well-known/oauth-authorization-server` (RFC 8414); their bodies follow RFC 6749
 and RFC 8628, not the envelope.
 
+`GET /session/v1/openapi.json` serves this contract's OpenAPI document as the broker
+implements it, and `GET /session/v1` answers a browser with a redirect to its docs
+and anything else with a small JSON index (`openapi`, `docs`, the OAuth metadata URL).
+Neither needs auth; the fake broker serves both (decided 2026-12-24).
+
 ### 1. `POST /oauth/device_authorization` (RFC 8628 §3.1)
 
 Form body:
