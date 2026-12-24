@@ -1,6 +1,6 @@
 # passbroker CLI
 
-Status: approved 2026-12-21 (the Owner's review). Owner: not needed. Nothing is built
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Nothing is built
 yet: the commands arrive from roadmap m2.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the

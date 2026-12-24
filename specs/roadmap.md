@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: approved 2026-12-21 (the Owner's review). m1 is done; next is m2. Owner: not needed.
+Status: approved 2026-12-24 (the Owner's review). m1 is done; next is m2. Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -53,7 +53,7 @@ the working CLI through m7. Releases before it carry checksums only.
 
 | Id | What | From | To | Artifact |
 |---|---|---|---|---|
-| H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` approved (their Status lines, 2026-12-21) |
+| H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` approved (their Status lines, 2026-12-24) |
 | H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.2.0`: `openapi/session-v1.yaml`, `compat.yaml`, `conformance/`, `internal/fakebroker` |
 | H3 | Hosted broker serves session/v1 on dev | hosted broker | this repo m7 | `https://api.passbroker.dev` passing `conformance/` at `v0.2.0`+, web approve, a Google connection |
 | H4 | CLI with the gcp adapter released | this repo m5 | the joint GCP end-to-end test | tag `v0.4.0` |
@@ -131,7 +131,7 @@ asked for along the way:
 
 The CLI, the public contract and the fake broker designed and reviewed before code:
 [cli.md](cli.md), [session-v1.md](session-v1.md), [fake-broker.md](fake-broker.md)
-and this roadmap, with every open question answered. Done 2026-12-21: the Owner
+and this roadmap, with every open question answered. Done 2026-12-24: the Owner
 approved them in review (H1, with the commercial design specs).
 
 ### ⬜ m2 - Scaffold and release pipeline

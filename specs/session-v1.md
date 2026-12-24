@@ -1,6 +1,6 @@
 # session/v1: the public session contract
 
-Status: approved 2026-12-21 (the Owner's review). Owner: not needed. Nothing is built
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Nothing is built
 yet: `openapi/` and `conformance/` come in roadmap m3.
 
 The one contract the open CLI speaks to a broker: start a session, wait for the

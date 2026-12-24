@@ -1,6 +1,6 @@
 # Fake broker
 
-Status: approved 2026-12-21 (the Owner's review). Owner: not needed. Nothing is built
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Nothing is built
 yet: the fake arrives in roadmap m3.
 
 A broker that speaks [session/v1](session-v1.md) from memory, so the CLI can be
