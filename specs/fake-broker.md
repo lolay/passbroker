@@ -1,10 +1,9 @@
 # Fake broker
 
-Status: approved 2026-12-24 (the Owner's review). Owner: not needed. The broker core
-is built (roadmap m3 s2): every session/v1 route, the person's side as Go methods, the
-refusals, and a binary that serves on loopback. The control API, the other scenarios,
-the approve page, the rest of the flags and `make fake-run` are next (m3 s3); until
-then nothing outside the process can answer an ask. Real tokens come with m5.
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built (roadmap
+m3 s2 and s3): every session/v1 route, the person's side as Go methods, a control API
+and an approve page, the scenarios, the flags, `--tls` and `make fake-run`. Planned:
+real tokens (`--provider-source`, m5). `--state` isn't planned.
 
 A broker that speaks [session/v1](session-v1.md) from memory, so the CLI can be
 built, tested and demoed without the commercial service, a Passbroker account, a
@@ -33,9 +32,14 @@ is first proven against.
   broker authors don't need Go; the Homebrew formula and Scoop manifest install
   only `passbroker` (Q1, answered 2026-12-09).
 - **Reachable from a VM.** `--listen 0.0.0.0:8787 --tls` serves HTTPS with a
-  self-signed certificate it writes to `<dir>/fake-ca.pem`, naming `localhost`, every
-  address the host listens on and any `--tls-name` given; the CLI in the VM trusts
-  it through `PASSBROKER_CA_FILE`. That's how a Tart VM (or any runner) on the same
+  certificate naming `localhost`, every address the host listens on (link-local ones
+  aside) and any `--tls-name` given, under a CA it makes at each start and writes to
+  `<dir>/fake-ca.pem`. The CA's key is never kept, so trusting the file trusts that
+  one certificate; both last 30 days. `<dir>` is `--dir`, else `passbroker-fake` in
+  the user's cache directory. The binary prints the `PASSBROKER_CA_FILE` line with
+  the `PASSBROKER_URL` one, and the other addresses it answers as; the URL it prints
+  for `0.0.0.0` is `localhost`, so a VM uses one of the others. The CLI in the VM
+  trusts the CA through `PASSBROKER_CA_FILE`. That's how a Tart VM (or any runner) on the same
   host reaches a fake running on the host, since the CLI accepts plain `http` only
   on loopback. A tunnel that makes the fake loopback inside the VM (`ssh -R
   8787:127.0.0.1:8787`) works too, with no certificate.
@@ -60,8 +64,8 @@ told to listen on, the one that resolved to, and `localhost`, each with its port
 gives any other `Host` a `421`. That is what makes a
 proof's `htu` mean this broker, and it keeps a web page from reaching the fake through
 a DNS name of its own. In-process, with no `Origins` option, it takes the request's own
-host, since `httptest` picks the port. Until `--tls` is built, `--listen` takes a
-loopback address only.
+host, since `httptest` picks the port. Without `--tls`, `--listen` takes a loopback
+address only.
 
 ## Playing the person
 
@@ -77,8 +81,18 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
 1. **The approve page.** `http://127.0.0.1:8787/approve` is a one-page HTML form
    that copies the real web approve flow at its plainest: enter the code (or follow
    `verification_uri_complete`), see the session's name, source and providers, tick
-   or untick providers, pick the grant (no more than the session's maximum), Approve or Deny. No passkey; a banner says `fake broker: no real approval`. This is how
-   to see the whole flow from a terminal and a browser before the console exists.
+   or untick providers, add others, pick the grant (no more than the session's
+   maximum), Approve or Deny. No passkey; a banner says `fake broker: no real
+   approval`. This is how to see the whole flow from a terminal and a browser before
+   the console exists.
+   - There is no sign-in: a picker says who is answering, starting at someone who can.
+   - Opening the page changes nothing. The session binds when a button is pressed, so
+     that is also when a refusal ends the ask.
+   - `ADD` and `EXTEND` asks have no code, so the first page also lists every ask
+     pushed to someone, hinted `START`s included. Answered from that list, the person
+     picks the number from three, and a wrong one denies the ask.
+   - `local_declines` show greyed, with their reason. A sample is labelled "Sample:
+     grants nothing".
 2. **The control API**, for tests and scripts (loopback only, under `/_fake/`, never
    part of the contract):
 
@@ -86,33 +100,53 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
    |---|---|
    | `POST /_fake/asks/{ask}:approve` | `{ask}` is the ask id (from `/_fake/state`) or, for a START, its user code; body `{number?, providers?, grantSeconds?, added?, account?}`; `account` plays the person the session binds to; on a pushed ask a wrong `number` denies as the real one would, and none at all means the right one |
    | `POST /_fake/asks/{ask}:deny` | settles `DENIED` |
-   | `POST /_fake/sessions/{name}:revoke` | `REVOKED`, sends the `revoked` event |
+   | `POST /_fake/sessions/{name}:revoke` | `REVOKED`, as from the phone; sends the `revoked` event |
    | `POST /_fake/sessions/{name}/grants/{provider}:revoke` | `REVOKED`, sends a `grant` event |
    | `POST /_fake/refusals` | body `{reason, organization?, account?, provider?}`: refuse from now on as session-v1.md "Refusals" says (`ORG_SUSPENDED`, `ORG_PAUSED`, `MEMBER_SUSPENDED`, or `PAUSED_BY_ORG` with a `provider`); a pause or member suspend also revokes what it covers, with the reason |
    | `DELETE /_fake/refusals` | lifts every refusal (unsuspend, resume) |
    | `POST /_fake/mint-failures` | body `{provider}`: every mint for that provider fails `provider-refused`, as a provider's own session length ending would |
    | `DELETE /_fake/mint-failures` | lets every provider mint again |
-   | `POST /_fake/clock:advance` | body `{seconds}`; only with `--fake-clock` |
-   | `GET /_fake/state` | every session, ask and grant as JSON, for assertions |
+   | `POST /_fake/clock:advance` | body `{seconds}`; only with a clock that can be moved (`--fake-clock`), else `404` |
+   | `GET /_fake/state` | the broker's time and every session, ask and grant, for assertions; no code or token |
 
-3. **Scenarios**, flags on the binary and options on the package:
+   An ask answers `200` with `{data: Ask, meta: {}}`, which may be `DENIED` (a wrong
+   number, a refusal, nothing left to grant). A session or grant revoke answers the
+   Session, the clock `{data: {now}}`, the state `{data: {now, sessions}}`, and the
+   refusals and mint failures `204`. A body is optional where every member is, and is
+   strictly decoded. Errors are `about:blank` problems: `404` no such thing, `409`
+   already settled or over, `403` not that person's to answer, `422` invalid.
+
+   **Nothing here has a credential**, so the control API answers loopback callers
+   only, whatever `--listen` says. It and the page's form also refuse what a browser
+   marks as another origin's (`Sec-Fetch-Site`, else `Origin`), so a web page the
+   person has open can't post to the loopback broker; `curl` sends neither header.
+   The approve page itself answers anyone who reaches the listener: with `--tls` on a
+   network, that includes the machine asking.
+3. **Scenarios**, `--scenario` on the binary (repeatable) and `Scenarios` on the
+   package. One may say how asks are answered (`manual`, `approve-after`, `partial`,
+   `deny`, `expire`) and one how the stream fails (`no-stream`, `drop-stream`); the
+   rest add up. Two that contradict stop the fake at start.
 
    | `--scenario` | Behavior |
    |---|---|
    | `manual` (default) | waits for the page or the control API |
    | `approve-after=3s` | approves every ask as asked, after the delay |
-   | `partial` | approves the first provider, declines the rest `REMOVED_BY_PERSON`, adds `azure` |
+   | `partial` | approves the first provider, declines the rest `REMOVED_BY_PERSON`, adds `azure` when it can be added |
    | `deny` | denies every ask |
    | `expire` | never answers; asks expire at `expires_in` (shorten with `--ask-ttl 20s`) |
-   | `slow-down` | answers the first two polls `slow_down` |
+   | `slow-down` | answers the first two polls of each `START` `slow_down` |
    | `no-stream` | the events route hangs with no bytes, to force the poll fallback |
-   | `drop-stream=30s` | cuts every stream after 30s |
-   | `revoke-after=60s` | revokes each session a minute after approval |
-   | `no-account` | `verification_uri_complete` lands on a fake sign-up step first |
+   | `drop-stream=30s` | cuts every stream's connection after 30s |
+   | `revoke-after=60s` | revokes each session a minute after approval, as from the phone |
+   | `no-account` | the page a code leads to shows a fake sign-up step first, which gives the ask `signupAskSeconds` |
    | `refuse=ORG_SUSPENDED` | every org refuses with that reason (also `ORG_PAUSED`, `MEMBER_SUSPENDED`): starts end at binding, operation 5 fails up front |
    | `fail-mint=gcp` | grants it as usual, then every mint for it fails `provider-refused` with a made-up provider error, as a provider's own session length ending would |
    | `pause=github` | that provider is paused: a mixed ask declines it `PAUSED_BY_ORG`; an `ADD` or `EXTEND` for it alone fails `provider-paused` up front, a `START` for it alone ends `DENIED` with it `PAUSED_BY_ORG` once it binds |
    | (any) | a `sample=true` start is approved, denied or expired like any other, and approving it ends it with no grants |
+
+   A scenario that approves answers as the person the ask is bound or pushed to, else
+   the first who belongs to the organization it names (Alex when it names none). An
+   ask nobody can answer waits until it expires. Delays run on the broker's clock.
 
 ## Fake providers and tokens
 
@@ -136,6 +170,11 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
   shorten fail-closed or send an out-of-range value to check the CLI refuses it. The
   fake follows its own config, except that no grant passes 36 hours whatever it says.
   `--token-ttl` isn't in the config: it is how long a provider's token lasts.
+  `--config` checks a field's name and not its value, and can't set what `--ask-ttl`
+  or `--max-grant` already did.
+- `--fake-clock` starts the clock at the present and stops it there: time moves only
+  by `POST /_fake/clock:advance`. A client then has to take a proof's `iat` from the
+  broker (`/_fake/state`), so it is for scripted tests, not for a CLI on wall time.
 - It serves the contract's own docs like any broker (session-v1.md "HTTP binding"):
   `/session/v1/openapi.json`, `/session/v1/docs` and the `/session/v1` index.
 - It plays both sides of the version check (session-v1.md "Versioning and

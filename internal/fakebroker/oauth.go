@@ -84,6 +84,7 @@ func (b *Broker) open(req start, origin string) gen.DeviceAuthorizationResponse 
 		k.number = b.freeNumber()
 		k.pushedTo = b.pushTarget(req)
 	}
+	b.schedule(k, now)
 	s.asks = []*ask{k}
 	b.sessions = append(b.sessions, s)
 	b.deviceCodes[k.deviceCode] = k
@@ -332,11 +333,15 @@ func (b *Broker) poll(f form, jkt string) (any, error) {
 }
 
 // pollPending is authorization_pending, or slow_down for a client that doesn't
-// wait. The interval is held a tenth short, so a late answer to one poll doesn't
+// wait, or while a scenario says so. The interval is held a tenth short, so a late answer to one poll doesn't
 // make the next early.
 func (k *ask) pollPending(now time.Time) error {
 	early := !k.lastPoll.IsZero() && now.Sub(k.lastPoll) < k.pollEvery*9/10
 	k.lastPoll = now
+	if k.slowDowns > 0 {
+		k.slowDowns--
+		early = true
+	}
 	if early {
 		k.pollEvery += 5 * time.Second // RFC 8628 §3.5
 		return oauthProblem(gen.OAuthErrorErrorSlowDown, "wait 5 more seconds between polls")

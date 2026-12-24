@@ -20,6 +20,7 @@ type session struct {
 	endedAt      time.Time
 	clearedAt    time.Time
 	removedUntil time.Time // the latest expiresAt of a grant the person removed
+	revokeAt     time.Time // when a scenario revokes it
 
 	organization *Organization // nil until the session is bound
 	person       *Person       // likewise; the approver once approved
@@ -54,6 +55,7 @@ type session struct {
 type ask struct {
 	expiresAt time.Time
 	lastPoll  time.Time
+	answerAt  time.Time // when a scenario answers it
 	session   *session
 	pushedTo  *Person // whose devices show the number, or nil
 	// revoked has why each provider of an EXTEND lost its grant while the ask was
@@ -70,6 +72,7 @@ type ask struct {
 	// grantSeconds is the length asked for, of whatever the ask doesn't name: a
 	// START's default providers, or one the person adds.
 	grantSeconds int
+	slowDowns    int    // polls a scenario still answers slow_down
 	deviceCode   digest // a START's
 	id           uuid.UUID
 	signingUp    bool
@@ -129,15 +132,17 @@ func (s *session) endsAt() time.Time {
 func (s *session) nextDeadline() time.Time {
 	var next time.Time
 	sooner := func(t time.Time) {
-		if next.IsZero() || t.Before(next) {
+		if !t.IsZero() && (next.IsZero() || t.Before(next)) {
 			next = t
 		}
 	}
 	if k := s.openAsk(); k != nil {
 		sooner(k.expiresAt)
+		sooner(k.answerAt)
 	}
 	if s.state == gen.SessionStateACTIVE {
 		sooner(s.endsAt())
+		sooner(s.revokeAt)
 		for _, g := range s.grants {
 			if g.State == gen.GrantStateGRANTED {
 				sooner(g.ExpiresAt)
@@ -155,10 +160,15 @@ func (b *Broker) catchUp(s *session, now time.Time) {
 		if due.IsZero() || now.Before(due) {
 			return
 		}
-		if k := s.openAsk(); k != nil && !k.expiresAt.After(due) {
-			b.settle(k, gen.AskStateEXPIRED, unanswered(k), "")
-			if k.kind == gen.AskKindSTART {
-				b.finish(s, gen.SessionStateEXPIRED, due)
+		if k := s.openAsk(); k != nil {
+			switch {
+			case !k.expiresAt.After(due):
+				b.settle(k, gen.AskStateEXPIRED, unanswered(k), "")
+				if k.kind == gen.AskKindSTART {
+					b.finish(s, gen.SessionStateEXPIRED, due)
+				}
+			case !k.answerAt.IsZero() && !k.answerAt.After(due):
+				b.autoAnswer(k, due)
 			}
 		}
 		if s.state == gen.SessionStateACTIVE {
@@ -168,8 +178,11 @@ func (b *Broker) catchUp(s *session, now time.Time) {
 					b.emitGrant(s, g)
 				}
 			}
-			if !s.endsAt().After(due) {
+			switch {
+			case !s.endsAt().After(due):
 				b.finish(s, gen.SessionStateENDED, due)
+			case !s.revokeAt.IsZero() && !s.revokeAt.After(due):
+				b.revoke(s, due, "", gen.SessionRevokedEventRevokedFromPHONE)
 			}
 		}
 		b.publish(s)

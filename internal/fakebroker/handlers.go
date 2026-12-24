@@ -105,6 +105,7 @@ func (b *Broker) createAsk(w http.ResponseWriter, r *http.Request) error {
 		number: b.freeNumber(), pushedTo: s.person, providers: asked, grantSeconds: asked[0].GrantSeconds,
 		expiresAt: now.Add(seconds(b.config.AskSeconds)),
 	}
+	b.schedule(k, now)
 	s.asks = append(s.asks, k)
 	s.idempotency[key] = idempotentAsk{askID: k.id, request: digestOf(string(canonical))}
 	s.wake() // an open stream must wait for this ask's end now

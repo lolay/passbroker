@@ -49,11 +49,11 @@ type Approval struct {
 // Snapshot is a session with its asks, as they go on the wire, and what only the
 // approval screen shows.
 type Snapshot struct {
-	Session gen.Session
+	Session gen.Session `json:"session"`
 	// PushedTo is the account whose devices show the open ask's number, if any.
-	PushedTo      string
-	Asks          []gen.Ask
-	LocalDeclines []gen.LocalDecline
+	PushedTo      string             `json:"pushedTo,omitempty"`
+	Asks          []gen.Ask          `json:"asks"`
+	LocalDeclines []gen.LocalDecline `json:"localDeclines,omitempty"`
 }
 
 // Sessions returns every session, oldest first. It holds no device code or token.
@@ -127,6 +127,11 @@ func (b *Broker) Approve(ref string, a Approval) (gen.Ask, error) {
 	if err != nil {
 		return gen.Ask{}, err
 	}
+	return b.approve(k, a, now)
+}
+
+// approve is Approve on an open ask.
+func (b *Broker) approve(k *ask, a Approval, now time.Time) (gen.Ask, error) {
 	s := k.session
 	defer b.publish(s)
 
@@ -207,6 +212,9 @@ func (b *Broker) answer(k *ask, a Approval, now time.Time) {
 	}
 	if k.kind == gen.AskKindSTART {
 		s.state, s.approved, s.maxGrant = gen.SessionStateACTIVE, true, longest
+		if after := b.script.revokeAfter; after > 0 {
+			s.revokeAt = now.Add(after)
+		}
 	}
 	b.settle(k, gen.AskStateAPPROVED, results, "")
 }
@@ -269,13 +277,18 @@ func (b *Broker) Deny(ref string) (gen.Ask, error) {
 	if err != nil {
 		return gen.Ask{}, err
 	}
+	b.denyByPerson(k, now)
+	return k.view(), nil
+}
+
+// denyByPerson is Deny on an open ask.
+func (b *Broker) denyByPerson(k *ask, now time.Time) {
 	results := make([]gen.Result, 0, len(k.providers))
 	for _, p := range k.providers {
 		results = append(results, declined(k.session, p.Provider, gen.ResultReasonREMOVEDBYPERSON))
 	}
 	b.deny(k, results, "", now)
 	b.publish(k.session)
-	return k.view(), nil
 }
 
 // deny settles an ask DENIED, and with a START its session.
@@ -362,21 +375,27 @@ func (b *Broker) AllowMints() {
 
 // --- Helpers, called with the broker locked -----------------------------------
 
-// pending finds an open ask by its id or a START's user code.
-func (b *Broker) pending(ref string) (*ask, error) {
+// findAsk finds an ask, open or settled, by its id or a START's user code.
+func (b *Broker) findAsk(ref string) (*ask, error) {
 	id, err := uuid.Parse(ref)
 	code := normalizeUserCode(ref)
 	for _, s := range b.sessions {
 		for _, k := range s.asks {
 			if (err == nil && k.id == id) || (k.kind == gen.AskKindSTART && k.userCode == code) {
-				if k.state != gen.AskStatePENDING {
-					return nil, fmt.Errorf("%w: the ask is %s", ErrSettled, k.state)
-				}
 				return k, nil
 			}
 		}
 	}
 	return nil, fmt.Errorf("%w: no ask %q", ErrNotFound, ref)
+}
+
+// pending is findAsk for one that can still be answered.
+func (b *Broker) pending(ref string) (*ask, error) {
+	k, err := b.findAsk(ref)
+	if err == nil && k.state != gen.AskStatePENDING {
+		return nil, fmt.Errorf("%w: the ask is %s", ErrSettled, k.state)
+	}
+	return k, err
 }
 
 func (b *Broker) active(name string) (*session, error) {

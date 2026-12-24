@@ -96,7 +96,7 @@ func TestRoutes_CoverTheDocument(t *testing.T) {
 func TestUnknownRoutes(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, fakebroker.Options{})
-	for _, path := range []string{"/", "/session/v2", "/session/v1/", "/session/v1/session/grants", "/_fake/state"} {
+	for _, path := range []string{"/", "/session/v2", "/session/v1/", "/session/v1/session/grants", "/_fake/nothing"} {
 		s.get(t, path).problem(http.StatusNotFound, gen.ProblemTypeAboutBlank)
 	}
 	got := s.get(t, "/oauth/token")

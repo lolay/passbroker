@@ -1,7 +1,7 @@
 # Roadmap
 
 Status: approved 2026-12-24 (the Owner's review). m1 is done; m2 is being built (s1
-and s2 are done, s3 and s4 are not), and so is m3 (s1 and s2 are done, s3 and s4 are
+and s2 are done, s3 and s4 are not), and so is m3 (s1 to s3 are done, s4 is
 not). Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
@@ -205,7 +205,7 @@ strict decoding, an injected `Clock`; the person's side as methods and the refus
 version check (`Passbroker-Contract`, `cli-too-old`) from `compat.yaml`. Check:
 handler tests per operation.
 
-#### ⬜ s3 - Playing the person
+#### ✅ s3 - Playing the person
 
 The control API, scenarios and the `/approve` HTML page from
 [fake-broker.md](fake-broker.md); `cmd/fakebroker`'s flags; `make fake-run` ([cli.md](cli.md) "Makefile"). Check: the

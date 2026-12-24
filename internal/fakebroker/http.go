@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -17,11 +18,15 @@ const (
 	nonceHeader     = "DPoP-Nonce"
 )
 
+// handler is a route that answers itself, or returns why it can't.
+type handler func(http.ResponseWriter, *http.Request) error
+
 // routes registers the contract's seventeen operations by their ids' order in
-// specs/session-v1.md "Wire details".
+// specs/session-v1.md "Wire details", then the person's side, which isn't in the
+// contract.
 func (b *Broker) routes() *http.ServeMux {
 	mux := http.NewServeMux()
-	for pattern, h := range map[string]func(http.ResponseWriter, *http.Request) error{
+	routes := map[string]handler{
 		"POST /oauth/device_authorization":            b.startSession,
 		"POST /oauth/token":                           b.requestToken,
 		"POST /oauth/revoke":                          b.revokeDeviceCode,
@@ -39,7 +44,10 @@ func (b *Broker) routes() *http.ServeMux {
 		"GET /session/v1":                             b.getIndex,
 		"GET /session/v1/openapi.json":                b.getOpenAPIDocument,
 		"GET /session/v1/docs":                        b.getDocs,
-	} {
+	}
+	maps.Copy(routes, b.controlRoutes())
+	maps.Copy(routes, b.pageRoutes())
+	for pattern, h := range routes {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if err := h(w, r); err != nil {
 				b.writeError(w, r, err)

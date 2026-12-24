@@ -38,11 +38,12 @@ the same targets. `make help` lists them and [`Makefile.md`](./Makefile.md) is t
 reference.
 
 ```sh
-make build     # compile bin/passbroker
+make build     # compile bin/passbroker and bin/fakebroker
 make test      # go test -race -cover ./...
 make format    # apply gofmt and goimports, tidy go.mod
 make generate  # rewrite the Go types after changing openapi/session-v1.yaml
 make ci        # everything CI runs: run it before you push
+make fake-run  # serve the fake broker on 127.0.0.1:8787
 ```
 
 CI runs `make ci` and `make doctor STRICT=1` on every pull request, and builds and
