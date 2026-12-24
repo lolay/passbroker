@@ -1,0 +1,88 @@
+# goreleaser configuration (v2 schema). specs/releasing.md is the guide.
+#
+# Build matrix (darwin/linux/windows x amd64/arm64), the man page, archives,
+# checksums and the GitHub release assets. goreleaser runs only through the
+# Makefile's `snapshot` and `release` targets, which pass RELEASE, SHA and
+# BUILD_CODE in its environment, the same three values `make build` stamps, so a
+# release binary and a local build of one commit print the same
+# `passbroker --version` string. `.Version` and `.ShortCommit` aren't used for
+# the stamp: `.Version` is the tag, and a snapshot's carries a suffix.
+#
+# Publishing order inside `goreleaser release`:
+#   1. Build, archive and checksum (local, no remote)
+#   2. GitHub Release upload (lolay/passbroker)
+# The Homebrew formula and Scoop manifest are published afterwards by
+# scripts/publish-formula.sh and scripts/publish-scoop.sh, from the release's
+# checksums.txt.
+#
+# Every archive entry takes the commit's time and root ownership, so rebuilding
+# one commit with one Go version gives the same archives and checksums.
+version: 2
+
+project_name: passbroker
+
+# The man page comes from the binary itself (fang's hidden `man` command), so
+# `make man` builds for the host and writes man/man1/passbroker.1 first.
+before:
+  hooks:
+    - make man
+
+builds:
+  - id: passbroker
+    main: ./cmd/passbroker
+    binary: passbroker
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/lolay/passbroker/internal/buildinfo.Version={{ .Env.RELEASE }}
+      - -X github.com/lolay/passbroker/internal/buildinfo.Sha={{ .Env.SHA }}
+      - -X github.com/lolay/passbroker/internal/buildinfo.BuildCode={{ .Env.BUILD_CODE }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: passbroker
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    builds_info: &info
+      owner: root
+      group: root
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: README.md
+        info: *info
+      - src: LICENSE
+        info: *info
+      # man/man1/ is English; a locale's pages go in man/<locale>/man1/.
+      - src: man/man1/passbroker.1
+        info: *info
+
+checksum:
+  name_template: checksums.txt
+
+# A snapshot is a dev build, so it reads <release>+<sha> like `make build`,
+# with no pre-release suffix (no -SNAPSHOT, no -next).
+snapshot:
+  version_template: "{{ .Env.RELEASE }}+{{ .Env.SHA }}"
+
+changelog:
+  sort: asc
+
+release:
+  github:
+    owner: lolay
+    name: passbroker

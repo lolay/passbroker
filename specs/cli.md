@@ -1,7 +1,8 @@
 # passbroker CLI
 
 Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far
-(roadmap m2): the root command with `--help`, `--version`, `--quiet`, `--no-color`,
+(roadmap m2): the release pipeline ([releasing.md](releasing.md), not yet
+released), and the root command with `--help`, `--version`, `--quiet`, `--no-color`,
 `help`, `completion` and `man`. `status`, `start`, `add`, `extend`, `end`, `token`,
 `config` and `serve` are stubs until m4: they take any arguments, and any flags
 after the command name, and exit `3` with `not built yet`. Everything else below is planned.
@@ -647,7 +648,8 @@ The plugin lives in this repo, which is its own marketplace
 
 ## Distribution
 
-Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx/blob/main/specs/releasing.md)):
+ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx/blob/main/specs/releasing.md)),
+as [releasing.md](releasing.md) describes it:
 
 - `version.txt` holds the last release; `.changelog/` fragments; a `Release`
   workflow (`workflow_dispatch`, `level`) bumps, tags and pushes with
@@ -655,11 +657,12 @@ Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx
   `scripts/publish-formula.sh` into `lolay/homebrew-tap` (`Formula/passbroker.rb`)
   and `scripts/publish-scoop.sh` into `lolay/scoop-bucket` (`bucket/passbroker.json`),
   each with its own fine-grained token (`HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN`),
-  remote pushes last.
+  remote pushes last. `Publish` then installs from both on macOS and Windows runners
+  and checks `passbroker --version`.
 - GoReleaser v2: darwin, linux, windows × amd64, arm64, `CGO_ENABLED=0`,
   `-trimpath`; `tar.gz` (zip on Windows) with the binary, the man pages for every
-  locale (`man/<locale>/man1/`, installed by the Homebrew formula and the `.deb` under
-  `share/man/<locale>/man1`), `LICENSE`,
+  locale (English in `man/man1/`, the others in `man/<locale>/man1/`, installed by
+  the Homebrew formula and the `.deb` under `share/man/`), `LICENSE`,
   `README.md`; `checksums.txt`; GitHub Releases on `lolay/passbroker`.
 - Install: `brew install lolay/tap/passbroker`, `scoop bucket add lolay
   https://github.com/lolay/scoop-bucket` then `scoop install lolay/passbroker`,
@@ -690,6 +693,8 @@ does something the core verb can't:
 |---|---|
 | `build` | `go build -o bin/ ./cmd/...`, stamped with the build version ([Output](#output)): `bin/passbroker` and `bin/fakebroker` in one compile |
 | `vuln` | `govulncheck ./...`, part of `ci` |
+| `man` | `build`, then writes `man/man1/passbroker.1`, dated by the commit |
+| `snapshot`, `release-check` | goreleaser's dry run into `dist/`, and its config check with the changelog fragments' ([releasing.md](releasing.md)) |
 | `fake-run` | `build`, then serves the fake on `127.0.0.1:8787` with `FAKE_ARGS`, in its own `##@ Fake broker` section ([fake-broker.md](fake-broker.md)) |
 
 No per-binary build or test targets: it's one Go module, both binaries compile
