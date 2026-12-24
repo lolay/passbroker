@@ -61,7 +61,7 @@ func originOf(r *http.Request) string {
 func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set(contractHeader, b.compat.Contract)
-	h.Set(requestIDHeader, b.ids.uuid().String())
+	h.Set(requestIDHeader, b.requestIDs.uuid().String())
 	h.Set("Cache-Control", "no-store") // tokens and codes; a public route sets its own
 	h.Set("X-Content-Type-Options", "nosniff")
 	defer func() {
@@ -136,9 +136,12 @@ const (
 	useLive use = iota
 	// useRead only reads the session, over or not (operation 3).
 	useRead
-	// useClose says the machine is done, so it takes an expired token and a
-	// session that is over (operations 9 and 11).
-	useClose
+	// useEnd says the machine is done, so it takes an expired token and a session
+	// that is over (operation 9).
+	useEnd
+	// useConfirm says the machine let go. It takes a session that is over, and an
+	// expired token only once that session is REVOKED (operation 11).
+	useConfirm
 )
 
 // authenticate checks a call's access token and the DPoP proof that goes with it.
@@ -179,10 +182,12 @@ func (b *Broker) authenticate(w http.ResponseWriter, r *http.Request, u use) (*a
 // for that use. With no error the caller unlocks b.mu.
 func (b *Broker) enter(t *accessToken, u use) (now time.Time, err error) {
 	now = b.lock()
-	switch s := t.session; {
+	s := t.session
+	takesExpired := u == useEnd || (u == useConfirm && s.state == gen.SessionStateREVOKED)
+	switch {
 	case s.sample:
 		err = sessionOver(s)
-	case u != useClose && !now.Before(t.expiresAt):
+	case !takesExpired && !now.Before(t.expiresAt):
 		err = unauthorized(gen.ProblemTypeAboutBlank, "invalid_token", "the access token has expired")
 	case u == useLive && s.over():
 		err = sessionOver(s)

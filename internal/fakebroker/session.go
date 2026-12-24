@@ -24,7 +24,7 @@ type session struct {
 	organization *Organization // nil until the session is bound
 	person       *Person       // likewise; the approver once approved
 
-	changed     chan struct{} // closed and replaced on every event
+	changed     chan struct{} // closed and replaced by wake
 	idempotency map[string]idempotentAsk
 
 	name   string
@@ -56,6 +56,9 @@ type ask struct {
 	lastPoll  time.Time
 	session   *session
 	pushedTo  *Person // whose devices show the number, or nil
+	// revoked has why each provider of an EXTEND lost its grant while the ask was
+	// open. Approving the ask doesn't bring those back.
+	revoked   map[string]gen.ResultReason
 	userCode  string
 	number    string
 	endReason gen.EndReason
@@ -70,6 +73,7 @@ type ask struct {
 	deviceCode   digest // a START's
 	id           uuid.UUID
 	signingUp    bool
+	codeRevoked  bool // the machine gave the device code up
 }
 
 // event is one server-sent event. Its id is its place in session.events, from 1.
@@ -206,6 +210,12 @@ func unanswered(k *ask) []gen.Result {
 // emit adds an event and wakes everyone waiting on the session.
 func (b *Broker) emit(s *session, name string, payload any) {
 	s.events = append(s.events, event{name: name, data: encode(payload)})
+	s.wake()
+}
+
+// wake makes everyone waiting on the session look at it again. A change that is no
+// event but brings the next deadline nearer needs it too.
+func (s *session) wake() {
 	close(s.changed)
 	s.changed = make(chan struct{})
 }
@@ -274,7 +284,7 @@ func (b *Broker) sessionView(s *session) gen.Session {
 		}
 		v.MaxGrantSeconds = &s.maxGrant
 		for i := range b.providers {
-			if id := b.providers[i].ID; b.unavailable(s, id) == "" {
+			if id := b.providers[i].ID; b.unavailable(s.organization, s.person, id) == "" {
 				v.Requestable = append(v.Requestable, id)
 			}
 			if id := b.providers[i].ID; slices.Contains(b.notAllowed, id) {

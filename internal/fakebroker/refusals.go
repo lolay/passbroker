@@ -63,20 +63,26 @@ func (b *Broker) refusal(o *Organization, p *Person) gen.EndReason {
 	for _, reason := range []gen.EndReason{
 		gen.EndReasonORGSUSPENDED, gen.EndReasonORGPAUSED, gen.EndReasonMEMBERSUSPENDED,
 	} {
-		if slices.ContainsFunc(b.refusals, func(r Refusal) bool {
-			return string(r.Reason) == string(reason) && b.covers(r, o, p)
-		}) {
+		if b.refuses(reason, o, p) {
 			return reason
 		}
 	}
 	return ""
 }
 
-// unavailable is why a provider can't be granted on a bound session, or "".
-func (b *Broker) unavailable(s *session, provider string) gen.ResultReason {
+// refuses reports whether asks by p in o are refused for this reason, among
+// others or alone.
+func (b *Broker) refuses(reason gen.EndReason, o *Organization, p *Person) bool {
+	return slices.ContainsFunc(b.refusals, func(r Refusal) bool {
+		return string(r.Reason) == string(reason) && b.covers(r, o, p)
+	})
+}
+
+// unavailable is why p can't be granted a provider in o, or "".
+func (b *Broker) unavailable(o *Organization, p *Person, provider string) gen.ResultReason {
 	switch {
 	case slices.ContainsFunc(b.refusals, func(r Refusal) bool {
-		return r.Provider == provider && b.covers(r, s.organization, s.person)
+		return r.Provider == provider && b.covers(r, o, p)
 	}):
 		return gen.ResultReasonPAUSEDBYORG
 	case slices.Contains(b.notAllowed, provider):
@@ -88,9 +94,9 @@ func (b *Broker) unavailable(s *session, provider string) gen.ResultReason {
 }
 
 // allPaused reports whether every provider asked for is paused, and there is one.
-func (b *Broker) allPaused(s *session, asked []gen.AskProvider) bool {
-	return len(asked) > 0 && !slices.ContainsFunc(asked, func(p gen.AskProvider) bool {
-		return b.unavailable(s, p.Provider) != gen.ResultReasonPAUSEDBYORG
+func (b *Broker) allPaused(o *Organization, p *Person, asked []gen.AskProvider) bool {
+	return len(asked) > 0 && !slices.ContainsFunc(asked, func(a gen.AskProvider) bool {
+		return b.unavailable(o, p, a.Provider) != gen.ResultReasonPAUSEDBYORG
 	})
 }
 
@@ -101,7 +107,7 @@ func (b *Broker) refuse(k *ask, now time.Time) {
 		b.deny(k, unanswered(k), reason, now)
 		return
 	}
-	if b.allPaused(s, k.providers) {
+	if b.allPaused(s.organization, s.person, k.providers) {
 		results := make([]gen.Result, 0, len(k.providers))
 		for _, p := range k.providers {
 			results = append(results, declined(s, p.Provider, gen.ResultReasonPAUSEDBYORG))
@@ -190,9 +196,19 @@ func (b *Broker) revoke(s *session, at time.Time, reason gen.SessionRevokeReason
 	b.emit(s, string(gen.SessionRevokedEventTypeRevoked), e)
 }
 
-// revokeGrant revokes one live grant and leaves the session as it is.
+// revokeGrant revokes one live grant and leaves the session as it is. An open
+// EXTEND of it can't undo that.
 func (b *Broker) revokeGrant(s *session, g *gen.Grant, reason gen.RefusalReason) {
 	markRevoked(g, reason)
+	if k := s.openAsk(); k != nil && k.kind == gen.AskKindEXTEND {
+		if k.revoked == nil {
+			k.revoked = map[string]gen.ResultReason{}
+		}
+		k.revoked[g.Provider] = gen.ResultReasonREMOVEDBYPERSON
+		if reason == gen.RefusalReasonPAUSEDBYORG {
+			k.revoked[g.Provider] = gen.ResultReasonPAUSEDBYORG
+		}
+	}
 	b.emitGrant(s, g)
 }
 

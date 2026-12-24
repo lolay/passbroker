@@ -39,15 +39,23 @@ func loadCompat(contract, minimumCLI string) (compat, error) {
 
 // cliTooOld returns the CLI's version when userAgent names a passbroker older
 // than the floor. A version that isn't SemVer, such as an unreleased build's
-// `dev`, isn't older than anything (specs/session-v1.md "Which CLI works with
-// which broker").
+// `dev` or the shorthand `0.3`, isn't older than anything (specs/session-v1.md
+// "Which CLI works with which broker").
 func (c compat) cliTooOld(userAgent string) (version string, tooOld bool) {
 	product, _, _ := strings.Cut(userAgent, " ")
 	version, ok := strings.CutPrefix(product, "passbroker/")
-	if !ok || !semver.IsValid("v"+version) {
+	if !ok || !isSemVer(version) {
 		return "", false
 	}
 	return version, semver.Compare("v"+version, "v"+c.MinimumCLI) < 0
+}
+
+// isSemVer reports whether version is MAJOR.MINOR.PATCH, with or without a
+// pre-release and a build. The semver package also takes `v1` and `v1.2`, which
+// Canonical fills in.
+func isSemVer(version string) bool {
+	v := "v" + version
+	return semver.Canonical(v)+semver.Build(v) == v
 }
 
 func (c compat) tooOldDetail(version string) string {

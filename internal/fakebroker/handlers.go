@@ -107,6 +107,7 @@ func (b *Broker) createAsk(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.asks = append(s.asks, k)
 	s.idempotency[key] = idempotentAsk{askID: k.id, request: digestOf(string(canonical))}
+	s.wake() // an open stream must wait for this ask's end now
 	w.Header().Set("Location", askPath(k.id))
 	return b.writeData(w, r, http.StatusCreated, gen.AskEnvelope{Data: k.view()})
 }
@@ -142,12 +143,12 @@ func (b *Broker) checkAsk(s *session, req gen.CreateAskRequest) ([]gen.AskProvid
 			return nil, validationProblem(fieldError("#/providers", "is empty, and nothing is granted to extend"))
 		}
 	}
-	if b.allPaused(s, asked) {
+	if b.allPaused(s.organization, s.person, asked) {
 		return nil, newProblem(gen.ProblemTypeProviderPaused, "")
 	}
 	if req.Kind == gen.CreateAskRequestKindEXTEND {
 		for _, p := range asked {
-			if !s.granted(p.Provider) && b.unavailable(s, p.Provider) != gen.ResultReasonPAUSEDBYORG {
+			if !s.granted(p.Provider) && b.unavailable(s.organization, s.person, p.Provider) != gen.ResultReasonPAUSEDBYORG {
 				return nil, grantNotActive(s, p.Provider)
 			}
 		}
@@ -347,11 +348,11 @@ func (b *Broker) checkGrant(t *accessToken, provider string) error {
 
 // endSession is operation 9. A session already over answers as it is.
 func (b *Broker) endSession(w http.ResponseWriter, r *http.Request) error {
-	t, err := b.authenticate(w, r, useClose)
+	t, err := b.authenticate(w, r, useEnd)
 	if err != nil {
 		return err
 	}
-	now, err := b.enter(t, useClose)
+	now, err := b.enter(t, useEnd)
 	if err != nil {
 		return err
 	}
@@ -365,7 +366,7 @@ func (b *Broker) endSession(w http.ResponseWriter, r *http.Request) error {
 
 // confirmCleared is operation 11.
 func (b *Broker) confirmCleared(w http.ResponseWriter, r *http.Request) error {
-	t, err := b.authenticate(w, r, useClose)
+	t, err := b.authenticate(w, r, useConfirm)
 	if err != nil {
 		return err
 	}
@@ -378,7 +379,7 @@ func (b *Broker) confirmCleared(w http.ResponseWriter, r *http.Request) error {
 			return providerProblem(gen.ProblemTypeProviderUnknown, id, "")
 		}
 	}
-	now, err := b.enter(t, useClose)
+	now, err := b.enter(t, useConfirm)
 	if err != nil {
 		return err
 	}

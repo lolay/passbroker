@@ -2,7 +2,9 @@ package fakebroker_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -44,6 +46,19 @@ func TestPush_NumberAndWhoSeesIt(t *testing.T) {
 	ask, err := s.Approve(m.device.UserCode, fakebroker.Approval{Number: m.device.Number})
 	require.NoError(t, err)
 	require.Equal(t, gen.AskStateAPPROVED, ask.State)
+}
+
+// The broader refusal is the one reported, but it doesn't hide the narrower.
+func TestPush_NeverToASuspendedMember(t *testing.T) {
+	t.Parallel()
+	for reason := range orgRefusals {
+		s := newServer(t, fakebroker.Options{Refusals: []fakebroker.Refusal{
+			{Reason: reason}, {Reason: gen.RefusalReasonMEMBERSUSPENDED, Account: "sam"},
+		}})
+		m := newMachine(t, s)
+		require.NotEmpty(t, m.start(map[string]string{"login_hint": "sam"}).Number)
+		require.Empty(t, s.Sessions()[0].PushedTo, reason)
+	}
 }
 
 func TestPush_WrongNumberOnAnAddLeavesTheSession(t *testing.T) {
@@ -113,6 +128,83 @@ func TestApprove_Invalid(t *testing.T) {
 	require.Equal(t, gen.AskStatePENDING, s.Sessions()[0].Asks[1].State)
 }
 
+// An approval nobody could send leaves the start as it was, for anyone to answer.
+func TestApprove_InvalidBindsNobody(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{})
+	m := newMachine(t, s)
+	m.start(nil)
+	before := s.Sessions()
+	for name, a := range map[string]fakebroker.Approval{
+		"ticks one not asked for": {Account: "sam", Providers: []string{"github"}}, // globex asks for gcp alone
+		"adds an unknown one":     {Account: "sam", Added: []string{"gpc"}},
+		"adds a default":          {Account: "sam", Added: []string{"gcp"}},
+		"longer than the maximum": {Account: "sam", GrantSeconds: 129601},
+	} {
+		_, err := s.Approve(m.device.UserCode, a)
+		require.ErrorIs(t, err, fakebroker.ErrInvalid, name)
+		require.Equal(t, before, s.Sessions(), name)
+	}
+	_, err := s.Approve(m.device.UserCode, fakebroker.Approval{Account: "alex", Providers: []string{"github"}})
+	require.NoError(t, err)
+	require.Equal(t, "acme", m.redeem().Session.Organization.Slug)
+}
+
+// The person, or their organization, revokes a grant while an extension of it waits.
+func TestApprove_ExtendAfterARevoke(t *testing.T) {
+	t.Parallel()
+	removed, paused, help := gen.ResultReasonREMOVEDBYPERSON, gen.ResultReasonPAUSEDBYORG, problems+"provider-paused"
+	for name, tt := range map[string]struct {
+		revoke func(*server) error
+		want   gen.Result
+	}{
+		"by the person": {
+			func(s *server) error { return s.RevokeGrant("brave-otter", "gcp") },
+			gen.Result{Provider: "gcp", Result: gen.ResultOutcomeDECLINED, Reason: &removed},
+		},
+		"and cleared off the session": {
+			func(s *server) error {
+				if err := s.RevokeGrant("brave-otter", "gcp"); err != nil {
+					return err
+				}
+				return s.RemoveGrant("brave-otter", "gcp")
+			},
+			gen.Result{Provider: "gcp", Result: gen.ResultOutcomeDECLINED, Reason: &removed},
+		},
+		"by a pause that was lifted since": {
+			func(s *server) error {
+				defer s.LiftRefusals()
+				return s.Refuse(fakebroker.Refusal{Reason: gen.RefusalReasonPAUSEDBYORG, Provider: "gcp"})
+			},
+			gen.Result{Provider: "gcp", Result: gen.ResultOutcomeDECLINED, Reason: &paused, HelpURL: &help},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newServer(t, fakebroker.Options{})
+			m := started(t, s, "gcp github")
+			ask := m.ask(`{"kind":"EXTEND","providers":[]}`)
+			require.NoError(t, tt.revoke(s))
+			s.clock.Advance(time.Minute)
+			settled, err := s.Approve(ask.ID.String(), fakebroker.Approval{})
+			require.NoError(t, err)
+			require.Equal(t, gen.AskStateAPPROVED, settled.State)
+			until := epoch.Add(31 * time.Minute)
+			require.Equal(t, []gen.Result{tt.want, {Provider: "github", Result: gen.ResultOutcomeGRANTED, ExpiresAt: &until}}, settled.Results)
+			m.mint("gcp").problem(http.StatusForbidden, gen.ProblemTypeGrantNotActive)
+			require.Equal(t, http.StatusOK, m.mint("github").status)
+		})
+	}
+
+	s := newServer(t, fakebroker.Options{})
+	m := started(t, s, "gcp")
+	ask := m.ask(`{"kind":"EXTEND","providers":[]}`)
+	require.NoError(t, s.RevokeGrant("brave-otter", "gcp"))
+	settled, err := s.Approve(ask.ID.String(), fakebroker.Approval{})
+	require.NoError(t, err)
+	require.Equal(t, gen.AskStateDENIED, settled.State, "nothing was left to extend")
+}
+
 func TestEnterCode_BindsToOnePerson(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, fakebroker.Options{})
@@ -156,5 +248,18 @@ func TestSeededRandom_GivesTheSameIDs(t *testing.T) {
 	require.Equal(t, a.DeviceCode, b.DeviceCode)
 	require.Equal(t, a.UserCode, b.UserCode)
 	require.Equal(t, a.SessionID, b.SessionID)
+
+	// However often one of them polls, what comes later is the same too.
+	for range 3 {
+		first.poll()
+	}
 	require.Equal(t, http.StatusOK, first.s.get(t, "/session/v1/config").status)
+	require.Equal(t, first.start(nil), withURL(second.start(nil), second.s.url, first.s.url))
+}
+
+// withURL is a start's answer as a broker at another address gives it.
+func withURL(got gen.DeviceAuthorizationResponse, from, to string) gen.DeviceAuthorizationResponse {
+	got.VerificationURI = strings.Replace(got.VerificationURI, from, to, 1)
+	got.VerificationURIComplete = strings.Replace(got.VerificationURIComplete, from, to, 1)
+	return got
 }

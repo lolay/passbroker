@@ -22,7 +22,11 @@ is first proven against.
 - **A binary**, `cmd/fakebroker`, for hand testing, demos and other people's
   CI. `make build` builds it with the CLI, and `make fake-run` builds, then
   serves on `127.0.0.1:8787` ([cli.md](cli.md) "Makefile") and prints
-  the line to export, `set -x PASSBROKER_URL http://127.0.0.1:8787`.
+  the line to export: `set -x PASSBROKER_URL http://127.0.0.1:8787` when `$SHELL` is
+  fish, and `export PASSBROKER_URL=http://127.0.0.1:8787` otherwise. (Fish's form
+  sets nothing in bash or sh, and says nothing either, so the CLI would talk to the
+  hosted broker.) What it can't tell a client, such as why it answered `500`, it logs
+  to stderr, never with a token, a code or a proof.
   `FAKE_ARGS` passes flags through (`make fake-run FAKE_ARGS="--listen
   0.0.0.0:8787 --tls"`). Each GitHub Release carries it as
   its own archive (`fakebroker_<version>_<os>_<arch>`), so CI and self-hosted
@@ -46,11 +50,14 @@ is first proven against.
 Its seams are constructor options: a `Clock` (`FakeClock` for tests), the source of
 randomness every id, code and token comes from, and the `TokenSource` that mints. So
 tests can freeze time, step it past a grant's end, and get stable ids in golden
-output. State is maps behind one lock, with no `Store` interface: nothing would ever
-implement it twice, since persistence isn't planned.
+output. Only `Passbroker-Request-Id` comes from elsewhere and differs each run, so how
+often a client polls changes no other id. State is maps behind one lock, with no
+`Store` interface: nothing would ever implement it twice, since persistence isn't
+planned.
 
-**Which addresses it answers as.** The binary answers only for the addresses it
-listens on, by name and port, and gives any other `Host` a `421`. That is what makes a
+**Which addresses it answers as.** The binary answers only for the address it was
+told to listen on, the one that resolved to, and `localhost`, each with its port, and
+gives any other `Host` a `421`. That is what makes a
 proof's `htu` mean this broker, and it keeps a web page from reaching the fake through
 a DNS name of its own. In-process, with no `Origins` option, it takes the request's own
 host, since `httptest` picks the port. Until `--tls` is built, `--listen` takes a

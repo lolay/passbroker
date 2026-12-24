@@ -358,6 +358,20 @@ func TestSample(t *testing.T) {
 	}
 }
 
+// Whoever gave the code up can't redeem it, though a sample is over either way.
+func TestSample_RevokedBeforeItWasRedeemed(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{})
+	m := newMachine(t, s)
+	m.start(map[string]string{"sample": "true"})
+	_, err := s.Approve(m.device.UserCode, fakebroker.Approval{})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, m.post("/oauth/revoke", url.Values{"token": {m.device.DeviceCode}}).status)
+	for range 2 {
+		m.poll().oauthError(http.StatusBadRequest, gen.OAuthErrorErrorExpiredToken)
+	}
+}
+
 func TestRevokeDeviceCode(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, fakebroker.Options{})

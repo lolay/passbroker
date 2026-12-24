@@ -87,9 +87,11 @@ func (b *Broker) EnterCode(ref, account string) (gen.Ask, error) {
 	if k.kind != gen.AskKindSTART {
 		return gen.Ask{}, fmt.Errorf("%w: only a START has a code", ErrInvalid)
 	}
-	if err := b.bind(k, account, now); err != nil {
+	p, o, err := b.answerer(k, account)
+	if err != nil {
 		return gen.Ask{}, err
 	}
+	b.bind(k, p, o, now)
 	b.publish(k.session)
 	return k.view(), nil
 }
@@ -138,9 +140,19 @@ func (b *Broker) Approve(ref string, a Approval) (gen.Ask, error) {
 		}
 		a.Account = k.pushedTo.AccountID
 	}
-	if err := b.bind(k, a.Account, now); err != nil {
+	p, o, err := b.answerer(k, a.Account)
+	if err != nil {
 		return gen.Ask{}, err
 	}
+	// An approval that can't be is checked before it binds anyone. One that will be
+	// refused, or a sample's, has nothing to check.
+	asked := k.askedIn(o)
+	if !s.sample && b.refusal(o, p) == "" && !b.allPaused(o, p, asked) {
+		if err := b.checkApproval(s, p, o, asked, a); err != nil {
+			return gen.Ask{}, err
+		}
+	}
+	b.bind(k, p, o, now)
 	if k.state != gen.AskStatePENDING { // refused
 		return k.view(), nil
 	}
@@ -149,9 +161,6 @@ func (b *Broker) Approve(ref string, a Approval) (gen.Ask, error) {
 		b.settle(k, gen.AskStateAPPROVED, nil, "")
 		b.finish(s, gen.SessionStateENDED, now)
 		return k.view(), nil
-	}
-	if err := b.checkApproval(k, a); err != nil {
-		return gen.Ask{}, err
 	}
 	b.answer(k, a, now)
 	return k.view(), nil
@@ -171,7 +180,10 @@ func (b *Broker) answer(k *ask, a Approval, now time.Time) {
 	results := make([]gen.Result, 0, len(k.providers)+len(a.Added))
 	granted := false
 	for _, p := range k.providers {
-		reason := b.unavailable(s, p.Provider)
+		reason := b.unavailable(s.organization, s.person, p.Provider)
+		if reason == "" {
+			reason = k.revoked[p.Provider]
+		}
 		if reason == "" && a.Providers != nil && !slices.Contains(a.Providers, p.Provider) {
 			reason = gen.ResultReasonREMOVEDBYPERSON
 		}
@@ -199,11 +211,11 @@ func (b *Broker) answer(k *ask, a Approval, now time.Time) {
 	b.settle(k, gen.AskStateAPPROVED, results, "")
 }
 
-// checkApproval refuses an approval no screen would let a person send.
-func (b *Broker) checkApproval(k *ask, a Approval) error {
-	s := k.session
+// checkApproval refuses an approval no screen would let p send in o, for an ask of
+// these providers. The session may not be bound yet.
+func (b *Broker) checkApproval(s *session, p *Person, o *Organization, providers []gen.AskProvider, a Approval) error {
 	asked := func(id string) bool {
-		return slices.ContainsFunc(k.providers, func(p gen.AskProvider) bool { return p.Provider == id })
+		return slices.ContainsFunc(providers, func(p gen.AskProvider) bool { return p.Provider == id })
 	}
 	for _, id := range a.Providers {
 		if !asked(id) {
@@ -216,11 +228,11 @@ func (b *Broker) checkApproval(k *ask, a Approval) error {
 			return fmt.Errorf("%w: no provider %q", ErrInvalid, id)
 		case asked(id) || slices.Contains(a.Added[:i], id) || s.granted(id):
 			return fmt.Errorf("%w: %q is already in the ask or granted", ErrInvalid, id)
-		case b.unavailable(s, id) != "":
-			return fmt.Errorf("%w: %q can't be added: %s", ErrInvalid, id, b.unavailable(s, id))
+		case b.unavailable(o, p, id) != "":
+			return fmt.Errorf("%w: %q can't be added: %s", ErrInvalid, id, b.unavailable(o, p, id))
 		}
 	}
-	if longest := b.maxGrant(s.organization); a.GrantSeconds < 0 || a.GrantSeconds > longest {
+	if longest := b.maxGrant(o); a.GrantSeconds < 0 || a.GrantSeconds > longest {
 		return fmt.Errorf("%w: a grant is 1 to %d seconds", ErrInvalid, longest)
 	}
 	return nil
@@ -378,15 +390,15 @@ func (b *Broker) active(name string) (*session, error) {
 	return b.sessions[i], nil
 }
 
-// bind ties a START's session to whoever answers it, and refuses it there if it
-// can't succeed. On a bound session it only checks who is answering.
-func (b *Broker) bind(k *ask, account string, now time.Time) error {
+// answerer is who answers an ask as account, and the organization it is for. It
+// changes nothing.
+func (b *Broker) answerer(k *ask, account string) (*Person, *Organization, error) {
 	s := k.session
 	p := &b.people[0]
 	switch {
 	case account != "":
 		if p = b.person(account); p == nil {
-			return fmt.Errorf("%w: no account %q", ErrInvalid, account)
+			return nil, nil, fmt.Errorf("%w: no account %q", ErrInvalid, account)
 		}
 	case s.person != nil:
 		p = s.person
@@ -395,24 +407,41 @@ func (b *Broker) bind(k *ask, account string, now time.Time) error {
 	}
 	if s.person != nil {
 		if s.person != p {
-			return fmt.Errorf("%w: the session belongs to someone else", ErrWrongPerson)
+			return nil, nil, fmt.Errorf("%w: the session belongs to someone else", ErrWrongPerson)
 		}
-		return nil
+		return p, s.organization, nil
 	}
 	o := b.organizationFor(p, s.wanted)
 	if o == nil {
 		// The ask stays open, so the machine that started it learns nothing about
 		// the organization it named, not even that this person isn't in it.
-		return fmt.Errorf("%w: %s is not a member of %q", ErrWrongPerson, p.Email, s.wanted)
+		return nil, nil, fmt.Errorf("%w: %s is not a member of %q", ErrWrongPerson, p.Email, s.wanted)
 	}
-	s.person, s.organization = p, o
-	if len(k.providers) == 0 && !s.sample {
-		for _, id := range o.DefaultProviders {
-			k.providers = append(k.providers, gen.AskProvider{Provider: id, GrantSeconds: k.grantSeconds})
-		}
+	return p, o, nil
+}
+
+// askedIn is what an ask is for in o: the providers it named, or for a START that
+// named none, o's defaults.
+func (k *ask) askedIn(o *Organization) []gen.AskProvider {
+	if len(k.providers) > 0 || k.session.sample {
+		return k.providers
 	}
+	asked := make([]gen.AskProvider, 0, len(o.DefaultProviders))
+	for _, id := range o.DefaultProviders {
+		asked = append(asked, gen.AskProvider{Provider: id, GrantSeconds: k.grantSeconds})
+	}
+	return asked
+}
+
+// bind ties an unbound START's session to p in o, and refuses it there if it can't
+// succeed. A bound session stays as it is.
+func (b *Broker) bind(k *ask, p *Person, o *Organization, now time.Time) {
+	s := k.session
+	if s.person != nil {
+		return
+	}
+	s.person, s.organization, k.providers = p, o, k.askedIn(o)
 	b.refuse(k, now)
-	return nil
 }
 
 func seconds(n int) time.Duration { return time.Duration(n) * time.Second }

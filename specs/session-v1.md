@@ -440,8 +440,9 @@ broker is immediate, but the person wants to see the machine let go). Sets
 `clearedAt` on each named grant, or on the session and every grant. Idempotent by
 construction: a second call leaves the first time in place. Accepts a revoked
 session's access token, even an expired one, as long as the DPoP proof matches the
-session key, as `end` does. `409` `problems/grant-not-revoked` for a provider whose
-grant is still `GRANTED`. If no confirmation comes (the machine is gone, or `serve`
+session key, as `end` does. In any other state an expired token is `401`, and while
+the session is `ACTIVE` `serve` refreshes first. `409` `problems/grant-not-revoked`
+for a provider whose grant is still `GRANTED`. If no confirmation comes (the machine is gone, or `serve`
 can't reach the broker), nothing here changes: `serve`'s own fail-closed rule has
 cleared the hooks within two minutes of losing the broker, and the person's side
 shows the revoke as not confirmed.
@@ -565,7 +566,8 @@ What the sections above leave open, settled when the OpenAPI document was writte
 - A session that was over before its code was redeemed (revoked, or cancelled by
   `/oauth/revoke` as the person approved) answers `expired_token`. Cancelling an
   approved start ends its session, since nobody holds its credential; the ask stays
-  `APPROVED`.
+  `APPROVED`. A sample's session is over as soon as it is approved, so only cancelling
+  it makes the poll answer `expired_token`.
 - `/oauth/revoke` takes a device code and nothing else: any other token is `200` with
   no effect, as an unknown one is (RFC 7009 §2.2).
 - A client polling early gets `slow_down` and 5 more seconds on its interval, for
@@ -578,6 +580,10 @@ What the sections above leave open, settled when the OpenAPI document was writte
 - An `EXTEND` that names a provider with no live grant is `403` `grant-not-active`,
   and an empty one with nothing granted is `422` `validation-error`. Naming a provider
   twice is `validation-error` too.
+- A revoke wins over an `EXTEND` that was open when it came. Approving the ask doesn't
+  grant that provider again: it comes back `DECLINED`, as `PAUSED_BY_ORG` when the
+  organization's pause revoked it (even if lifted since), else `REMOVED_BY_PERSON`. An
+  `ADD` can bring it back.
 - `end` sets every grant that was `GRANTED` to `REVOKED`, and an ask still open when
   its session ends is `CANCELLED`.
 - Operation 11 ignores a provider with no grant on the session (the person may have
@@ -593,8 +599,8 @@ carries `session`, `reason` and `helpUrl` (an org action), and `revokedBy` (the
 person's email) and `revokedFrom` (`PHONE`, `CONSOLE`, `MCP`) when a person did it.
 Every event has an `id`. A client that sends the last one it saw gets what came after
 it and no snapshot; with an id the broker doesn't know, or none, the snapshot is
-first. A `session` event follows a `grant` or `ask` event that changed the session;
-`revoked` stands alone. The broker closes the stream after the event that says the
+first. Ids start at 1, so `0` is one it doesn't know. A `session` event follows a
+`grant` or `ask` event that changed the session; `revoked` stands alone. The broker closes the stream after the event that says the
 session is over, and not when the access token that opened it expires.
 
 **Docs and metadata.** The index is `{openapi, docs, oauthMetadata}`, all URIs, and
@@ -712,9 +718,10 @@ and aren't covered by this.
   and how to upgrade, before anything else.
 - **A build that isn't a release says `dev`** (`passbroker/dev session-v1/1.4.0`), and
   no broker refuses it. Versions compare as SemVer does (`0.3.0-rc.1` is older than
-  `0.3.0`; `+abc1234` changes nothing), and one that isn't SemVer isn't older than
-  anything. The floor keeps old releases from failing in ways they can't explain. It
-  isn't a security boundary, since any client can send any `User-Agent`.
+  `0.3.0`; `+abc1234` changes nothing), and one that isn't SemVer, the shorthand
+  `0.3` included, isn't older than anything. The floor keeps old releases from
+  failing in ways they can't explain. It isn't a security boundary, since any client
+  can send any `User-Agent`.
 - **The CLI refuses an older broker.** When the broker's `Passbroker-Contract` minor
   is below the one the CLI was built from, the CLI stops before its first ask with
   `this broker speaks session/v1 1.3; this passbroker needs 1.4` (exit `1`). The

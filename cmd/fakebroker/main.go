@@ -8,10 +8,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -27,13 +29,14 @@ const (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	code := run(ctx, os.Args[1:], os.Getenv("SHELL"), os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
 
-// run serves until ctx is done and returns the exit code.
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+// run serves until ctx is done and returns the exit code. shell is the person's,
+// which says how the line to export is written.
+func run(ctx context.Context, args []string, shell string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("fakebroker", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	listen := flags.String("listen", defaultListen, "loopback `address` to serve on")
@@ -45,7 +48,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if flags.NArg() > 0 || !loopback(*listen) {
 		return fail(stderr, exitUsage, errors.New("--listen must be a loopback address, such as "+defaultListen+", and nothing else is taken"))
 	}
-	if err := serve(ctx, *listen, stdout); err != nil {
+	if err := serve(ctx, *listen, shell, stdout, stderr); err != nil {
 		return fail(stderr, exitFailed, err)
 	}
 	return 0
@@ -67,20 +70,34 @@ func loopback(address string) bool {
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
-func serve(ctx context.Context, address string, stdout io.Writer) error {
+// exportLine sets PASSBROKER_URL in shell, a path as $SHELL has it. Fish's form
+// fails in silence anywhere else: sh and bash run it and set nothing.
+func exportLine(shell, base string) string {
+	if filepath.Base(shell) == "fish" {
+		return "set -x PASSBROKER_URL " + base
+	}
+	return "export PASSBROKER_URL=" + base
+}
+
+// options is a broker that answers for origins and logs why it answered a 500.
+func options(origins []string, stderr io.Writer) fakebroker.Options {
+	return fakebroker.Options{Origins: origins, Logger: slog.New(slog.NewTextHandler(stderr, nil))}
+}
+
+func serve(ctx context.Context, address, shell string, stdout, stderr io.Writer) error {
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", address, err)
 	}
 	host, _, _ := net.SplitHostPort(address) // checked by loopback
-	_, port, err := net.SplitHostPort(listener.Addr().String())
+	resolved := listener.Addr().String()
+	_, port, err := net.SplitHostPort(resolved)
 	if err != nil {
 		return errors.Join(fmt.Errorf("read the address listened on: %w", err), listener.Close())
 	}
 	base := "http://" + net.JoinHostPort(host, port)
-	broker, err := fakebroker.New(fakebroker.Options{
-		Origins: []string{base, "http://" + net.JoinHostPort("localhost", port)},
-	})
+	broker, err := fakebroker.New(options(
+		[]string{base, "http://" + net.JoinHostPort("localhost", port), "http://" + resolved}, stderr))
 	if err != nil {
 		return errors.Join(err, listener.Close())
 	}
@@ -93,7 +110,7 @@ func serve(ctx context.Context, address string, stdout io.Writer) error {
 	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(listener) }()
-	if _, err := fmt.Fprintf(stdout, "fake broker: no real approval. Serving %s\nset -x PASSBROKER_URL %s\n", base, base); err != nil {
+	if _, err := fmt.Fprintf(stdout, "fake broker: no real approval. Serving %s\n%s\n", base, exportLine(shell, base)); err != nil {
 		return errors.Join(fmt.Errorf("print the address: %w", err), srv.Close())
 	}
 

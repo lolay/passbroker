@@ -1,8 +1,10 @@
 package fakebroker_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -436,7 +438,8 @@ func (f sourceFunc) Mint(_ context.Context, req fakebroker.MintRequest) (gen.Min
 func TestMintToken_AnotherSource(t *testing.T) {
 	t.Parallel()
 	var answer func(fakebroker.MintRequest) (gen.MintedToken, error)
-	s := newServer(t, fakebroker.Options{Tokens: sourceFunc(func(req fakebroker.MintRequest) (gen.MintedToken, error) {
+	var log bytes.Buffer // read once each request is over
+	s := newServer(t, fakebroker.Options{Logger: slog.New(slog.NewTextHandler(&log, nil)), Tokens: sourceFunc(func(req fakebroker.MintRequest) (gen.MintedToken, error) {
 		return answer(req)
 	})})
 	m := started(t, s, "gcp")
@@ -457,9 +460,14 @@ func TestMintToken_AnotherSource(t *testing.T) {
 	broken := m.mint("gcp")
 	broken.problem(http.StatusInternalServerError, gen.ProblemTypeAboutBlank)
 	require.NotContains(t, string(broken.body), "secret")
+	require.Contains(t, log.String(), "exec gcloud: a secret path", "the cause goes to the log alone")
 
 	answer = func(fakebroker.MintRequest) (gen.MintedToken, error) { panic("a bug") }
 	m.mint("gcp").problem(http.StatusInternalServerError, gen.ProblemTypeAboutBlank)
+	require.Contains(t, log.String(), "a bug")
+	for _, secret := range []string{m.access, m.refresh, m.device.DeviceCode, m.device.UserCode, "eyJ"} {
+		require.NotContains(t, log.String(), secret)
+	}
 
 	// A revoke while the source works wins: the token is not handed over.
 	answer = func(fakebroker.MintRequest) (gen.MintedToken, error) {
@@ -497,6 +505,17 @@ func TestEndSession(t *testing.T) {
 	require.Equal(t, gen.AskStateCANCELLED, s.Sessions()[1].Asks[1].State)
 }
 
+func TestConfirmCleared_AfterEndNeedsALiveToken(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{})
+	m := started(t, s, "gcp")
+	confirm := func() *reply { return m.call(http.MethodPost, sessionPath+":confirmCleared", `{"providers":[]}`) }
+	require.Equal(t, http.StatusOK, m.call(http.MethodPost, sessionPath+":end", "").status)
+	require.Equal(t, http.StatusOK, confirm().status)
+	s.clock.Advance(10 * time.Minute)
+	confirm().problem(http.StatusUnauthorized, gen.ProblemTypeAboutBlank)
+}
+
 func TestConfirmCleared(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, fakebroker.Options{})
@@ -509,6 +528,13 @@ func TestConfirmCleared(t *testing.T) {
 	confirm(`"gcp","github"`).problem(http.StatusConflict, gen.ProblemTypeGrantNotRevoked)
 	confirm(``).problem(http.StatusConflict, gen.ProblemTypeGrantNotRevoked)
 	require.Nil(t, grantOf(t, m.session(), "gcp").ClearedAt, "all or nothing")
+
+	// An expired token is for a session that was revoked, not one with a revoked grant.
+	s.clock.Advance(10 * time.Minute)
+	expired := confirm(`"gcp"`)
+	expired.problem(http.StatusUnauthorized, gen.ProblemTypeAboutBlank)
+	require.Contains(t, expired.header.Get("WWW-Authenticate"), `error="invalid_token"`)
+	m.access = read[gen.TokenResponse](m.renew(), http.StatusOK).AccessToken
 
 	at := s.clock.Now()
 	for range 2 {

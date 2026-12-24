@@ -143,6 +143,24 @@ func TestWatchSession_HeartbeatsAndTime(t *testing.T) {
 	require.Empty(t, events.block())
 }
 
+// A stream opened before an ask says when the ask runs out, not at its next
+// heartbeat.
+func TestWatchSession_AnAskThatExpires(t *testing.T) {
+	t.Parallel()
+	config := fakebroker.DefaultConfig()
+	config.HeartbeatSeconds = 3600
+	s := newServer(t, fakebroker.Options{Config: &config})
+	m := started(t, s, "gcp")
+	events := m.watch("")
+	events.next()
+	require.NoError(t, s.clock.WaitForTimers(t.Context(), 2)) // the heartbeat, and the grant's end
+	ask := m.ask(`{"kind":"ADD","providers":[{"provider":"aws","grantSeconds":60}]}`)
+	s.clock.Advance(5 * time.Minute) // nobody else looks at the session
+	settled := nextAs[gen.AskSettledEvent](events).Ask
+	require.Equal(t, ask.ID, settled.ID)
+	require.Equal(t, gen.AskStateEXPIRED, settled.State)
+}
+
 func TestWatchSession_Resumes(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, fakebroker.Options{})
@@ -155,7 +173,7 @@ func TestWatchSession_Resumes(t *testing.T) {
 	require.Equal(t, "gcp", nextAs[gen.GrantChangedEvent](resumed).Grant.Provider, "what it missed, with no snapshot")
 	nextAs[gen.SessionChangedEvent](resumed)
 
-	for _, id := range []string{"999", "-1", "what"} {
+	for _, id := range []string{"999", "0", "-1", "what"} {
 		again := m.watch(id)
 		require.Equal(t, gen.GrantStateREVOKED, nextAs[gen.SessionChangedEvent](again).Session.Grants[0].State, "a snapshot")
 	}

@@ -182,8 +182,9 @@ func (b *Broker) checkAttestation(f form, req *start) error {
 }
 
 // pushTarget is whose devices a hinted or attested start is pushed to: nobody, for
-// a stranger, someone outside the organization it names, or a suspended member. An
-// attestation with no hint stands for the first person.
+// a stranger, someone outside the organization it names, or a suspended member,
+// whatever else refuses there. An attestation with no hint stands for the first
+// person.
 func (b *Broker) pushTarget(req start) *Person {
 	p := &b.people[0]
 	if req.hint != "" {
@@ -193,7 +194,7 @@ func (b *Broker) pushTarget(req start) *Person {
 		return nil
 	}
 	o := b.organizationFor(p, req.organization)
-	if o == nil || b.refusal(o, p) == gen.EndReasonMEMBERSUSPENDED {
+	if o == nil || b.refuses(gen.EndReasonMEMBERSUSPENDED, o, p) {
 		return nil
 	}
 	return p
@@ -311,7 +312,9 @@ func (b *Broker) poll(f form, jkt string) (any, error) {
 	default: // expired or cancelled
 		return nil, oauthProblem(gen.OAuthErrorErrorExpiredToken, "the ask is over; start again")
 	}
-	if s.over() && !s.sample { // it ended before the machine heard of it
+	// It ended before the machine heard of it. A sample is over once approved, so
+	// there only a revoked code says so.
+	if k.codeRevoked || (s.over() && !s.sample) {
 		return nil, oauthProblem(gen.OAuthErrorErrorExpiredToken, "the session is over; start again")
 	}
 
@@ -418,6 +421,7 @@ func (b *Broker) revokeDeviceCode(w http.ResponseWriter, r *http.Request) error 
 		if k.session.jkt != jkt {
 			return wrongKey()
 		}
+		k.codeRevoked = true
 		// Also when it was approved a moment ago: nobody holds that session's
 		// credential, so it ends rather than stay open.
 		if s := k.session; !s.over() {

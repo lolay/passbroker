@@ -9,7 +9,8 @@ import (
 )
 
 // TokenSource mints the provider tokens operation 8 hands out. It is called with
-// no lock held, so it may take its time.
+// no lock held, so it may take its time. An error is logged, unless it is a
+// *ProviderError, so it must hold no token.
 type TokenSource interface {
 	Mint(ctx context.Context, req MintRequest) (gen.MintedToken, error)
 }

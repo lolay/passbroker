@@ -15,8 +15,8 @@ import (
 // "Model"): 30 characters, so a code can't spell a word.
 const userCodeAlphabet = "0123456789BCDFGHJKMNPQRSTVWXYZ"
 
-// ids makes every id, code and token from one source of randomness, so a test
-// that passes a seeded reader gets the same ones each run.
+// ids makes ids, codes and tokens from one source of randomness, so a test that
+// passes a seeded reader gets the same ones each run.
 type ids struct {
 	random io.Reader
 	mu     sync.Mutex

@@ -124,7 +124,7 @@ func TestVersions(t *testing.T) {
 	s := newServer(t, fakebroker.Options{Contract: "1.4.0", MinimumCLI: "0.3.0"})
 	for _, agent := range []string{
 		"passbroker/0.3.0 session-v1/1.4.0", "passbroker/0.10.0", "passbroker/1.0.0-rc.1", "passbroker/0.3.0+abc1234",
-		"passbroker/dev session-v1/1.4.0", "passbroker/", "curl/8.0", "other passbroker/0.1.0", "",
+		"passbroker/dev session-v1/1.4.0", "passbroker/", "passbroker/0", "passbroker/0.0", "passbroker/v0.1.0", "curl/8.0", "other passbroker/0.1.0", "",
 	} {
 		got := ask(s, http.MethodGet, "/session/v1/config", agent)
 		require.Equal(t, http.StatusOK, got.status, agent)

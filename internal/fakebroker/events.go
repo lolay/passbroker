@@ -69,7 +69,7 @@ func (b *Broker) watchSession(w http.ResponseWriter, r *http.Request) error {
 // false for a new client or an id this session never sent.
 func lastEventID(r *http.Request, n int) (int, bool) {
 	id, err := strconv.Atoi(r.Header.Get("Last-Event-ID"))
-	if err != nil || id < 0 || id > n {
+	if err != nil || id < 1 || id > n {
 		return n, false
 	}
 	return id, true

@@ -27,7 +27,8 @@ type Options struct {
 	// Clock is the time, SystemClock when nil.
 	Clock Clock
 	// Random makes every id, code and token, crypto/rand's when nil. A seeded
-	// reader makes them the same on each run.
+	// reader makes them the same on each run. Request ids never come from it:
+	// they would make the rest depend on how often a client polled.
 	Random io.Reader
 	// Tokens mints provider tokens. Nil mints useless ones that last TokenTTL.
 	Tokens TokenSource
@@ -81,15 +82,17 @@ type accessToken struct {
 // Broker is the fake broker: an http.Handler with every session/v1 route, and the
 // person's side as methods.
 type Broker struct {
-	clock   Clock
-	tokens  TokenSource
-	logger  *slog.Logger
-	proofs  *proofVerifier
-	ids     *ids
-	mux     *http.ServeMux
-	docs    docs
-	compat  compat
-	origins []string
+	clock  Clock
+	tokens TokenSource
+	logger *slog.Logger
+	proofs *proofVerifier
+	ids    *ids
+	// requestIDs is apart from ids, so a request more or less changes no later id.
+	requestIDs *ids
+	mux        *http.ServeMux
+	docs       docs
+	compat     compat
+	origins    []string
 
 	// What follows is guarded by mu.
 	deviceCodes   map[digest]*ask // removed once redeemed
@@ -118,7 +121,7 @@ func New(opts Options) (*Broker, error) {
 	}
 	b := &Broker{
 		clock: opts.Clock, tokens: opts.Tokens, logger: opts.Logger,
-		ids: &ids{random: opts.Random}, docs: pages, compat: versions,
+		ids: &ids{random: opts.Random}, requestIDs: &ids{random: rand.Reader}, docs: pages, compat: versions,
 		deviceCodes: map[digest]*ask{}, accessTokens: map[digest]*accessToken{},
 		refreshTokens: map[digest]*session{}, failing: map[string]bool{},
 		rejectAttestation: opts.RejectAttestation,
