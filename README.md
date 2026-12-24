@@ -1,14 +1,161 @@
-# passbroker
+<p align="center">
+  <strong>passbroker</strong><br />
+  Your logins, lent to your agents. Approved from your phone.<br />
+  Short grants, revocable any time, on machines you've never seen.
+</p>
 
-An open-source CLI that lends an agent session, usually on a cloud runner it has
-never seen, a person's own login at Google Cloud, GitHub, AWS and other providers,
-for a short grant the person approves from their phone and can revoke at any time.
+> **Status: design.** Nothing is installable yet. The specs below are approved and
+> the build starts with the [roadmap](specs/roadmap.md)'s m2. The commands on this
+> page are what's being built, not what you can run today.
 
-Status: design. Nothing is built yet; the specs come first.
+---
 
-- [specs/cli.md](specs/cli.md): the `passbroker` CLI, its commands, output and files
-- [specs/session-v1.md](specs/session-v1.md): `session/v1`, the public contract between the CLI and a broker
-- [specs/fake-broker.md](specs/fake-broker.md): a fake broker for building and testing without the hosted service
-- [specs/roadmap.md](specs/roadmap.md): what gets built, in order
+## What is passbroker?
 
-Apache-2.0.
+An agent session on a cloud runner (Claude Code, Codex, Cursor, GitHub Actions, a
+self-hosted box) needs to act as you at Google Cloud, GitHub, AWS and the rest.
+Today that means pasting a long-lived key into an environment variable and hoping.
+
+`passbroker` is an open-source CLI that asks instead. The agent runs one command,
+you approve on your phone, and plain `gcloud`, `gh`, `git`, `aws` and `kubectl` on
+that machine act as you for a grant you chose: 30 minutes by default, up to 36
+hours for a long unattended run. Revoke it from your phone and the machine loses
+access within a second. Nothing wraps your tools and nothing long-lived is left
+behind.
+
+```text
+$ passbroker start gcp github
+passbroker · session brave-otter (claude, lolay/agent-images)
+
+  ▄▄▄▄▄▄▄ ▄ ▄▄ ▄▄▄▄▄▄▄   Approve this session:
+  █ ▄▄▄ █ ▀█▄▀█ █ ▄▄▄ █   scan, or open https://app.passbroker.io/a/K7QX9P2M
+  █ ███ █ ▄▀ ▀▄ █ ███ █   or enter K7QX-9P2M in the Passbroker app
+  █▄▄▄▄▄█ █ ▀ █ █▄▄▄▄▄█
+
+  ⠋ gcp
+  ⠋ github
+  Expires in 4:48 · Ctrl-C to cancel
+
+Signed in as alex@example.com in acme · session brave-otter (claude, lolay/agent-images)
+  ✓ granted     gcp      until 14:32
+  ✓ granted     github   until 14:32
+2 granted
+```
+
+## Why passbroker?
+
+- **Built for machines you've never seen.** Ephemeral cloud runners are the normal
+  case, not the exception: no keychain, no browser, nobody at the terminal.
+- **You approve, the CLI never does.** Every grant is your act, on your phone, and
+  the approval screen shows where the session runs and which repo it's in.
+- **Native hooks, no wrapper.** After a grant your usual tools just work. No
+  `exec`, no shell to source.
+- **Fails closed, cleans up always.** Lose contact with the broker and the machine
+  loses access. `passbroker end` restores every file it touched, offline too.
+- **An open contract.** The CLI speaks [session/v1](specs/session-v1.md), a small
+  public REST contract with a conformance suite, so you can read exactly what
+  crosses the wire.
+
+## Quick start
+
+Install (from m2):
+
+```bash
+brew install lolay/tap/passbroker                     # macOS, Linux, WSL
+scoop bucket add lolay https://github.com/lolay/scoop-bucket
+scoop install lolay/passbroker                        # Windows
+go install github.com/lolay/passbroker/cmd/passbroker@latest
+```
+
+Or grab an archive from [GitHub Releases](https://github.com/lolay/passbroker/releases).
+
+See the whole flow with nothing at stake:
+
+```bash
+passbroker try           # a sample approval that grants nothing
+```
+
+Then for real:
+
+```bash
+passbroker start gcp     # approve on your phone
+gcloud projects list     # runs as you
+passbroker end           # or let the grant run out
+```
+
+To teach an agent the steps, add the plugin from this repo's marketplace. In Claude
+Code:
+
+```text
+/plugin marketplace add lolay/passbroker
+/plugin install passbroker@passbroker
+```
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant A as Agent (passbroker CLI)
+    participant B as Broker
+    participant P as You (phone)
+    A->>B: start: providers, where it runs
+    B-->>A: code, link, QR
+    A-->>P: you tap, scan or type the code
+    P->>B: approve (Face ID or a passkey)
+    B-->>A: grant
+    A->>B: fresh short-lived tokens, until the grant ends
+    P->>B: revoke, any time
+    B-->>A: revoked: hooks cleared
+```
+
+The CLI keeps a small background process (`serve`) that renews tokens inside the
+grant and watches for a revoke. Your tools read those tokens through their own
+standard hooks: a gcloud token file, a git credential helper, an AWS
+`credential_process`, a kubeconfig `exec` user.
+
+## Use the CLI
+
+| Command | What it does |
+|---|---|
+| `passbroker status` | Where the session stands: what's granted, what you could add |
+| `passbroker start [provider...]` | Start a session and ask for its first grant |
+| `passbroker add <provider...>` | Ask for more providers on the live session |
+| `passbroker extend [provider...]` | Ask for more time |
+| `passbroker end` | End the session and restore everything it wrote |
+| `passbroker token <provider>` | Print a fresh token, for tools without a hook |
+| `passbroker doctor` | Check the machine, the broker and every hook |
+| `passbroker try` | A sample approval that grants nothing |
+
+Every command takes `--json`, and exit codes are stable for scripts and agents.
+The full reference, with every flag, flow and exit code, is [specs/cli.md](specs/cli.md).
+
+## Develop without the hosted service
+
+The repo will ship a [fake broker](specs/fake-broker.md) that serves session/v1 on
+your machine and plays the person through a small control API, so the CLI can be
+built and tested end to end with no account. The [conformance
+suite](specs/session-v1.md#conformance-suite) runs against any broker and is how a
+broker proves it speaks session/v1.
+
+## Status
+
+Design. The CLI, the contract and the fake broker are specified and approved;
+code starts with m2 (scaffold and release pipeline), then the contract and fake
+broker (m3), the commands on the fake (m4), the first adapters (m5), the agent
+plugin (m6), the real broker with Google Cloud end to end (m7) and launch (m8). It
+ships as `0.x` until then; `v1.0.0` declares session/v1 stable. See
+[specs/roadmap.md](specs/roadmap.md).
+
+## Contributing
+
+Issues and pull requests are welcome once m2 lands `CONTRIBUTING.md` with setup,
+build and test commands. Until then, the design lives in [`specs/`](specs): read
+[cli.md](specs/cli.md), [session-v1.md](specs/session-v1.md) and
+[fake-broker.md](specs/fake-broker.md) before proposing a change. A change to
+session/v1 always starts here, as a pull request. `SECURITY.md` (added in m2)
+says how to report a security issue privately; please don't open a public issue
+for one.
+
+## License
+
+Apache 2.0. See `LICENSE` (added in m2).

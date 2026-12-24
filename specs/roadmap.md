@@ -144,7 +144,9 @@ the whole release path before there's anything worth releasing.
 
 `go.mod` (`github.com/lolay/passbroker`), `.go-version`, `cmd/passbroker/main.go`
 as the composition root, `internal/{cli,buildinfo}`, `LICENSE` (Apache-2.0),
-`README.md` (one screen, install lines), `AGENTS.md` and `CLAUDE.md` (in place since
+`README.md` (in place since m1, nowline's shape: the pitch, a quick start, then the
+reference and contributing; s4 drops its "Status: design" banner once `v0.1.0`
+installs), `AGENTS.md` and `CLAUDE.md` (in place since
 m1; s1 checks the `## Docs` map), `SECURITY.md`, `CONTRIBUTING.md`, `.gitignore` (`.scratch/`,
 `.triage/`, `dist/`). Squash-merge only. Check:
 `go build ./...`.
