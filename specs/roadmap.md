@@ -304,3 +304,8 @@ results locations (`put`, `env`, scoped storage credentials, leases), a
   confirmed in the Owner's roadmap review: the fake comes first so the CLI has
   something real to hit, then the CLI and contract working on it, proven on a
   Tart VM with real tokens from the host (m5).
+- **Q2. How much does a run wait on the Owner?** Answered by the Owner
+  2026-12-24: optimistic by default ("Running it unattended"). Only a major
+  deviation from the specs stops for feedback; one-way actions, risk-floor merges,
+  what only the Owner has and cross-repo handoffs park just their step; m2's s4
+  runs beside m3 onward.
