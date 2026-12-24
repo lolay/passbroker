@@ -12,7 +12,8 @@ build and test loop, and what we expect of a pull request.
 
 ## Setup
 
-You need Git, make and Go: the version in [`.go-version`](./.go-version) is the
+You need Git, make, a C compiler (the tests run with the race detector, which
+needs cgo) and Go: the version in [`.go-version`](./.go-version) is the
 one we build and test with, and the `go` line in [`go.mod`](./go.mod) is the
 oldest that builds passbroker. The linter and the vulnerability scanner come with
 the module, so there is nothing else to install.

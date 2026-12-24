@@ -107,7 +107,8 @@ gh-runs-list: ## List this repo's in-flight Actions runs (status != completed)
 
 gh-runs-watch: ## Watch this repo's in-flight Actions runs until each completes
 	@ids=$$(gh run list --limit $(GH_LIMIT) --json status,databaseId \
-	  --jq '.[] | select(.status != "completed") | .databaseId' 2>/dev/null); \
+	  --jq '.[] | select(.status != "completed") | .databaseId' 2>/dev/null) \
+	  || { printf '  \033[33m⚠\033[0m gh run list failed (auth? run `gh auth login`)\n'; exit 0; }; \
 	if [ -z "$$ids" ]; then printf '  \033[2mno active runs\033[0m\n'; exit 0; fi; \
 	for id in $$ids; do \
 	  gh run watch "$$id" --compact || printf '  \033[33m⚠\033[0m watch failed for run %s\n' "$$id"; \
