@@ -252,7 +252,7 @@ RFC 8628 §6.1's guidance (decided 2026-12-21).
 | 9 | End session | `end` | DPoP |
 | 10 | Provider catalog | `doctor`, `status` | none |
 | 11 | Confirm cleared | `serve` | DPoP |
-| 12 | Broker config | `serve` at startup and as it expires; a command only when no `serve` is running | none |
+| 12 | Broker config | `serve` at startup, as it expires and on `config --refresh`; a command only when no `serve` is running | none |
 
 ## HTTP binding
 

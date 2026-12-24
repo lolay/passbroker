@@ -45,6 +45,7 @@ passbroker extend  [provider...] [--for 30m] [--no-wait] [--json]
 passbroker end     [--json]
 passbroker token   <provider> [--for-hook git|kube]
 passbroker doctor  [--json]
+passbroker config  [--refresh] [--json]
 passbroker try     [--no-qr] [--qr-file qr.png] [--json]
 passbroker help    [command | agents | providers]
 passbroker completion <bash|zsh|fish|powershell>
@@ -189,6 +190,17 @@ line the agent can relay: `api.passbroker.io isn't reachable from this environme
 add it to the environment's allowed domains`, and exits `1`. `doctor` checks the
 broker and each provider host the platform's adapters use, the same way (decided
 2026-12-10).
+
+### `config`
+
+Prints the broker's config (session-v1 operation 12) as this machine holds it: each
+field in a readable duration (`ask 5m`, `fail closed 2m`), where it came from
+(`serve`, or fetched for this command), and when the copy expires. `--refresh` makes
+`serve` refetch from the broker now instead of waiting for its copy to expire, then
+prints the new values; with no `serve` running it just fetches. Rarely needed (added
+by the Owner 2026-12-24): a person or an agent would reach for it only after a
+broker-side change they were told about. It sets nothing: there's no flag, file or
+variable that changes a value, and the only source stays the broker.
 
 ### `try`
 
@@ -426,7 +438,7 @@ a reason (F6), so the session's terminal says why access stopped.
 - **stdout is for data, stderr is for people.** Human lines (asks, spinners, result
   blocks) go to stderr; `--json` writes one JSON document to stdout and nothing else;
   `token` writes only the token. An agent can always capture stdout safely.
-- **`--json`** on `start`, `add`, `extend`, `status`, `end`, `doctor`, `try`. Keys are
+- **`--json`** on `start`, `add`, `extend`, `status`, `end`, `doctor`, `config`, `try`. Keys are
   lowerCamel, fixed order (a golden test locks it, as triage's `TestJSON_KeyOrder`):
 
   ```json
