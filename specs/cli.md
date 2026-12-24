@@ -424,7 +424,7 @@ a reason (F6), so the session's terminal says why access stopped.
 | Code | Meaning | Commands |
 |---|---|---|
 | `0` | At least one provider granted or already provided; a sample approved (`try`); or the command did its job | all |
-| `1` | No answer: ask expired, broker unreachable or older than this CLI needs, session invalid, or (for `token`) the provider refused a new token | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
+| `1` | No answer: ask expired, broker unreachable or older than this CLI needs, session invalid, or (for `token`) the provider refused a new token | `start`, `try`, `add`, `extend`, `status --wait`, `token`, `config` |
 | `2` | The ask settled but nothing was granted (for `try`: denied) | `start`, `try`, `add`, `extend`, `status --wait` |
 | `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml`, a grant past the maximum (decided 2026-12-21, matching triage), a CLI older than the broker accepts (`cli-too-old`) | all |
 | `4` | `doctor` found a failure (`[✗]`); warnings alone exit `0` | `doctor` |
