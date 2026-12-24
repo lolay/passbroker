@@ -146,8 +146,8 @@ broker proves it speaks session/v1.
 
 ## Status
 
-Design. The CLI, the contract and the fake broker are specified and approved;
-code starts with m2 (scaffold and release pipeline), then the contract and fake
+Design. The CLI, the contract and the fake broker are specified and approved.
+The build is at m2 (scaffold and release pipeline); then come the contract and fake
 broker (m3), the commands on the fake (m4), the first adapters (m5), the agent
 plugin (m6), the real broker with Google Cloud end to end (m7) and launch (m8). It
 ships as `0.x` until then; `v1.0.0` declares session/v1 stable. See
@@ -155,14 +155,14 @@ ships as `0.x` until then; `v1.0.0` declares session/v1 stable. See
 
 ## Contributing
 
-Issues and pull requests are welcome once m2 lands `CONTRIBUTING.md` with setup,
-build and test commands. Until then, the design lives in [`specs/`](specs): read
+Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the
+setup, build and test commands. The design lives in [`specs/`](specs): read
 [cli.md](specs/cli.md), [session-v1.md](specs/session-v1.md) and
 [fake-broker.md](specs/fake-broker.md) before proposing a change. A change to
-session/v1 always starts here, as a pull request. `SECURITY.md` (added in m2)
-says how to report a security issue privately; please don't open a public issue
-for one.
+session/v1 always starts here, as a pull request. [SECURITY.md](SECURITY.md) says
+how to report a security issue privately; please don't open a public issue for
+one.
 
 ## License
 
-Apache 2.0. See `LICENSE` (added in m2).
+Apache 2.0. See [LICENSE](LICENSE).

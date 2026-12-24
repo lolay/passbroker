@@ -1,6 +1,7 @@
 # Roadmap
 
-Status: approved 2026-12-24 (the Owner's review). m1 is done; next is m2. Owner: not needed.
+Status: approved 2026-12-24 (the Owner's review). m1 is done; m2 is being built (s1
+is done). Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -140,7 +141,7 @@ approved them in review (H1, with the commercial design specs).
 GitHub release all deliver a `passbroker` that prints its version and help. Proves
 the whole release path before there's anything worth releasing.
 
-#### ⬜ s1 - Repo baseline
+#### ✅ s1 - Repo baseline
 
 `go.mod` (`github.com/lolay/passbroker`), `.go-version`, `cmd/passbroker/main.go`
 as the composition root, `internal/{cli,buildinfo}`, `LICENSE` (Apache-2.0),
