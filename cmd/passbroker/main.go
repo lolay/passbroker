@@ -4,11 +4,23 @@ package main
 import (
 	"context"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/lolay/passbroker/internal/cli"
 )
 
 func main() {
+	os.Exit(run())
+}
+
+// run wires the CLI to the process. It returns rather than exits, so the
+// signal handler is released first.
+func run() int {
+	// Ctrl-C and SIGTERM cancel the context, and the run exits 130.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	c := cli.New(cli.Streams{In: os.Stdin, Out: os.Stdout, Err: os.Stderr})
-	os.Exit(c.Run(context.Background(), os.Args[1:]))
+	return c.Run(ctx, os.Args[1:])
 }

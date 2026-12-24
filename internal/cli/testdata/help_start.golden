@@ -1,0 +1,13 @@
+
+  Start a session and ask for its first grant                                                       
+         
+  USAGE  
+         
+    passbroker start [provider...] [--flags]  
+         
+  FLAGS  
+         
+    -h --help   Help for start
+    --no-color  No color, the same as setting NO_COLOR
+    --quiet     Only errors and the final summary line
+
