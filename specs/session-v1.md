@@ -484,8 +484,10 @@ What the sections above leave open, settled when the OpenAPI document was writte
   `[]` (`grants`, `requestable`, an ask's `results` until it settles).
 - `access_denied` carries `organization` (`{slug, name}`) only with an `end_reason`
   of `ORG_SUSPENDED`, `ORG_PAUSED` or `MEMBER_SUSPENDED`, and only once the session
-  is bound (the person entered the code, or an attestation bound it), so the CLI can
-  name it (cli.md F8). It is never sent on a plain denial, an expiry or a number
+  is bound (the person entered the code, or an attestation bound it) by someone who
+  belongs to that organization, so the CLI can name it (cli.md F8). A START that
+  names an organization the person isn't in is never refused with that
+  organization's status. It is never sent on a plain denial, an expiry or a number
   mismatch, nor for an `organization` or `login_hint` the request only named; the
   device authorization answers the same for every organization and hint (Q13).
 - A grant's `revokedReason` is set only when an organization action revoked it

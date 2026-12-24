@@ -1191,8 +1191,8 @@ type OAuthError struct {
 	MinimumCli *string `json:"minimum_cli,omitempty"`
 
 	// Organization `access_denied` with an `end_reason` of `ORG_SUSPENDED`, `ORG_PAUSED`
-	// or `MEMBER_SUSPENDED`, on a session the person has bound: the
-	// organization that refused. Never sent otherwise.
+	// or `MEMBER_SUSPENDED`, on a session bound by someone who belongs to the
+	// organization: the organization that refused. Never sent otherwise.
 	Organization *Organization `json:"organization,omitempty"`
 
 	// Results `access_denied`: the per-provider block.
