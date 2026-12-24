@@ -21,6 +21,13 @@ linters:
   settings:
     govet:
       enable-all: true
+  exclusions:
+    rules:
+      # Tests write fixtures to t.TempDir() and read golden files by computed
+      # paths: scaffolding, not a security boundary.
+      - path: _test\.go
+        linters:
+          - gosec
 
 formatters:
   enable:

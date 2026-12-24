@@ -667,7 +667,7 @@ Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx
 
 ## Stack
 
-Go (the `.go-version` triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
+Go (pinned in `.go-version` to the latest patch of the line triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
 `AreaPrinter` for the live area, go-pretty tables (`StyleLight`), `goccy/go-yaml`,
 `oapi-codegen` types for session/v1, golangci-lint v2
 with gosec, `govulncheck` blocking. Layout: `cmd/passbroker`, `cmd/fakebroker`,
