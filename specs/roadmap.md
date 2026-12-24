@@ -196,8 +196,11 @@ clean; `make generate` leaves no diff.
 #### ⬜ s2 - Fake broker core
 
 `internal/fakebroker`: device authorization and token endpoints with DPoP,
-sessions, asks, grants, mint, end, catalog, SSE events with heartbeat, `304` polling,
-problems, strict decoding, an injected `Clock`. Check: handler tests per operation.
+sessions, asks, grants, mint, end, catalog, config (operation 12), SSE events with
+heartbeat, `304` polling, problems, strict decoding, an injected `Clock`; the docs
+routes (`openapi.json`, `/docs`, the `/session/v1` index) and both sides of the
+version check (`Passbroker-Contract`, `cli-too-old`) from `compat.yaml`. Check:
+handler tests per operation.
 
 #### ⬜ s3 - Playing the person
 
@@ -220,13 +223,13 @@ the `fake` provider's token file standing in for a real tool. Tag `v0.3.0`.
 
 `internal/session` (state directory, key, `session.json`, manifest, file modes),
 `internal/broker` (session/v1 client with DPoP, retries honoring `Retry-After`,
-`Idempotency-Key`, problem mapping), `internal/platform` (detection only;
-attestation is m7). Check: unit tests against the in-process fake.
+`Idempotency-Key`, problem mapping, the version check both ways, operation 12 read
+once and held in memory), `internal/platform` (detection only; attestation is m7). Check: unit tests against the in-process fake.
 
 #### ⬜ s2 - start, status and waiting
 
 `start` and `status` with the live area, non-terminal output, `--no-wait`,
-`--wait`, `--json`, the exit ladder (with `5` for a refusal), `.passbroker.yaml`, org
+`--wait`, `--json`, `--qr-file`, the exit ladder (with `5` for a refusal), `.passbroker.yaml`, org
 resolution, and `internal/i18n` with the English bundle and `--locale`. Check: golden tests for F1, F2, F3, F7, F8 and every exit code, each
 against a fake scenario (`refuse=` and `pause=` for F8).
 
@@ -239,7 +242,8 @@ file within the stated times (fake clock).
 
 #### ⬜ s4 - add, extend, end, token
 
-The rest of the steps, F5, idempotent and offline `end`, `token` over the socket.
+The rest of the steps, F5, idempotent and offline `end`, `token` over the socket,
+`config` (refreshes operation 12, and `serve`'s copy with it).
 Check: golden tests; `end` with the fake stopped still restores every manifest
 entry.
 
