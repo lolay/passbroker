@@ -324,7 +324,10 @@ continues into the approval.
   every call refuses as `session-over`, and no `refresh_token`; the CLI reports
   success and discards it.
 - **Refresh**: `grant_type=refresh_token`, with a `DPoP` proof by the same key.
-  `invalid_grant` once the session is over; the CLI treats that as revoked.
+  `invalid_grant` once the session is over; the CLI treats that as revoked. When an
+  organization action revoked it, the body also has `end_reason` and `help_url`, so
+  a CLI whose stream was down and whose access token had expired still learns why
+  (Q15).
 
 ### 3. `GET /session/v1/session`
 
@@ -332,6 +335,8 @@ The caller's own session (a singleton: the credential names it). `200` with
 `{data: Session, meta: {}}`, `ETag`. The poll fallback sends `If-None-Match` and
 gets `304` when nothing changed.
 
+While the access token lasts, a revoked or ended session still answers this call
+`200` with its `state`; calls that act on the session answer `403` `session-over`.
 It says why access stopped, as the stream does (Q15). A grant an organization action
 revoked has `revokedReason` and `helpUrl`. A session an organization action revoked
 has the `revoked` event's `reason` as `revokedReason`, and its `helpUrl`: on the
@@ -565,7 +570,7 @@ no `/session/v1` route returns it, and it is the `helpUrl` of an ask ended by
 
 | Slug | Status | CLI says |
 |---|---|---|
-| `session-over` | 403 | `session brave-otter ended; run passbroker start` |
+| `session-over` | 403 | `session brave-otter ended; run passbroker start`; with `revokedReason`, F8's refused line instead (exit `5`) |
 | `grant-not-active` | 403 | `gcp not granted; run passbroker add gcp`; with `revokedReason` `PAUSED_BY_ORG`, `ORG_PAUSED` or `MEMBER_SUSPENDED`, F8's refused line instead (exit `5`) |
 | `ask-pending` | 409 | `waiting on ask 42; run passbroker status --wait` |
 | `grant-not-revoked` | 409 | internal bug (`serve` confirmed a grant still granted); report it |
@@ -743,7 +748,8 @@ length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
 
 - **Q15. Why access stopped, with the stream down.** (a) Operation 3 carries the
   `revoked` event's reason and `helpUrl`: `revokedReason` and `helpUrl` on the
-  Session and its grants, and on the `session-over` problem (Recommended). (b) Only
+  Session and its grants, on the `session-over` problem, and on a refresh's
+  `invalid_grant` (Recommended). (b) Only
   the stream says why. Answered: (a), 2026-12-24. Who revoked stays on the event.
 
 ## Appendix: the Connect mapping not taken

@@ -681,18 +681,18 @@ func (e SessionChangedEventType) Valid() bool {
 	}
 }
 
-// Defines values for SessionRevokedEventReason.
+// Defines values for SessionRevokeReason.
 const (
-	SessionRevokedEventReasonMEMBERSUSPENDED SessionRevokedEventReason = "MEMBER_SUSPENDED"
-	SessionRevokedEventReasonORGPAUSED       SessionRevokedEventReason = "ORG_PAUSED"
+	SessionRevokeReasonMEMBERSUSPENDED SessionRevokeReason = "MEMBER_SUSPENDED"
+	SessionRevokeReasonORGPAUSED       SessionRevokeReason = "ORG_PAUSED"
 )
 
-// Valid indicates whether the value is a known member of the SessionRevokedEventReason enum.
-func (e SessionRevokedEventReason) Valid() bool {
+// Valid indicates whether the value is a known member of the SessionRevokeReason enum.
+func (e SessionRevokeReason) Valid() bool {
 	switch e {
-	case SessionRevokedEventReasonMEMBERSUSPENDED:
+	case SessionRevokeReasonMEMBERSUSPENDED:
 		return true
-	case SessionRevokedEventReasonORGPAUSED:
+	case SessionRevokeReasonORGPAUSED:
 		return true
 	default:
 		return false
@@ -1179,7 +1179,8 @@ type OAuth2AccessTokenKind string
 
 // OAuthError RFC 6749 §5.2, with the extension members the flows name.
 type OAuthError struct {
-	// EndReason `access_denied` for a refusal or a number mismatch.
+	// EndReason `access_denied` for a refusal or a number mismatch; a refresh's
+	// `invalid_grant` when an organization action revoked the session.
 	EndReason        *EndReason      `json:"end_reason,omitempty"`
 	Error            OAuthErrorError `json:"error"`
 	ErrorDescription *string         `json:"error_description,omitempty"`
@@ -1443,10 +1444,10 @@ type Session struct {
 	// by id. Empty before approval.
 	Requestable []ProviderID `json:"requestable"`
 
-	// RevokedReason Set when an organization action revoked the session: `MEMBER_SUSPENDED`
-	// or `ORG_PAUSED`, as the `revoked` event's `reason`. Left out otherwise.
-	RevokedReason *RefusalReason `json:"revokedReason,omitempty"`
-	Sample        bool           `json:"sample"`
+	// RevokedReason Set when an organization action revoked the session, as the `revoked`
+	// event's `reason`. Left out otherwise.
+	RevokedReason *SessionRevokeReason `json:"revokedReason,omitempty"`
+	Sample        bool                 `json:"sample"`
 
 	// Source What the CLI detected, as the machine reports it. The broker adds the
 	// caller's IP and rough location itself; the CLI never sends them.
@@ -1481,13 +1482,16 @@ type SessionEvent struct {
 	union json.RawMessage
 }
 
+// SessionRevokeReason Why an organization action revoked a session.
+type SessionRevokeReason string
+
 // SessionRevokedEvent defines model for SessionRevokedEvent.
 type SessionRevokedEvent struct {
 	// HelpURL With `reason`.
 	HelpURL *string `json:"helpUrl,omitempty"`
 
 	// Reason Set when an organization action caused the revoke.
-	Reason *SessionRevokedEventReason `json:"reason,omitempty"`
+	Reason *SessionRevokeReason `json:"reason,omitempty"`
 
 	// RevokedBy Who revoked, as the person's email. Left out when no person did.
 	RevokedBy *string `json:"revokedBy,omitempty"`
@@ -1499,9 +1503,6 @@ type SessionRevokedEvent struct {
 	Session Session                 `json:"session"`
 	Type    SessionRevokedEventType `json:"type"`
 }
-
-// SessionRevokedEventReason Set when an organization action caused the revoke.
-type SessionRevokedEventReason string
 
 // SessionRevokedEventRevokedFrom The client the revoke came from. Left out when no person did.
 type SessionRevokedEventRevokedFrom string

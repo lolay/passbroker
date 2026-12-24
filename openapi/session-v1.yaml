@@ -180,7 +180,8 @@ paths:
         and no grants, empty `results`, an `access_token` that every call refuses as `session-over`,
         and no `refresh_token`.
 
-        Refresh answers `invalid_grant` once the session is over.
+        Refresh answers `invalid_grant` once the session is over, with `end_reason`
+        and `help_url` when an organization action revoked it.
       security: []
       parameters:
         - $ref: "#/components/parameters/UserAgent"
@@ -1140,6 +1141,11 @@ components:
         `PAUSED_BY_ORG`: the organization paused this provider.
       enum: [ORG_SUSPENDED, ORG_PAUSED, MEMBER_SUSPENDED, PAUSED_BY_ORG]
 
+    SessionRevokeReason:
+      type: string
+      description: "Why an organization action revoked a session."
+      enum: [MEMBER_SUSPENDED, ORG_PAUSED]
+
     EndReason:
       type: string
       description: |
@@ -1314,11 +1320,11 @@ components:
           items:
             $ref: "#/components/schemas/ProviderId"
         revokedReason:
-          $ref: "#/components/schemas/RefusalReason"
+          $ref: "#/components/schemas/SessionRevokeReason"
           readOnly: true
           description: |
-            Set when an organization action revoked the session: `MEMBER_SUSPENDED`
-            or `ORG_PAUSED`, as the `revoked` event's `reason`. Left out otherwise.
+            Set when an organization action revoked the session, as the `revoked`
+            event's `reason`. Left out otherwise.
         helpUrl:
           type: string
           format: uri
@@ -1579,8 +1585,7 @@ components:
           $ref: "#/components/schemas/Session"
           readOnly: true
         reason:
-          type: string
-          enum: [MEMBER_SUSPENDED, ORG_PAUSED]
+          $ref: "#/components/schemas/SessionRevokeReason"
           readOnly: true
           description: Set when an organization action caused the revoke.
         helpUrl:
@@ -2371,7 +2376,9 @@ components:
         end_reason:
           $ref: "#/components/schemas/EndReason"
           readOnly: true
-          description: "`access_denied` for a refusal or a number mismatch."
+          description: |
+            `access_denied` for a refusal or a number mismatch; a refresh's
+            `invalid_grant` when an organization action revoked the session.
         help_url:
           type: string
           format: uri
