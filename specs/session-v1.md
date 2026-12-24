@@ -430,6 +430,7 @@ no `/session/v1` route returns it, and it is the `helpUrl` of an ask ended by
 | `provider-unknown` | 422 | `no provider "gpc"; see passbroker help providers` |
 | `grant-too-long` | 422 | `gcp allows up to 12h in this organization` (exit `3`) |
 | `provider-refused` | 502 | `gcp: Google refused a new token: <the provider's error>`, as the provider's error, not a refusal (exit `1`) |
+| `cli-too-old` | 400 | `passbroker 0.2.4 is too old for this broker (0.3.0 or later); upgrade: brew upgrade passbroker` (exit `3`) |
 | `attestation-invalid` | 422 | names the check that failed |
 | `dpop-proof-invalid` | 401 | `this machine's session key doesn't match; run passbroker end, then start` |
 | `idempotency-key-reused` | 422 | internal bug; report it |
@@ -459,6 +460,32 @@ OAuth endpoints answer RFC 6749 `{error, error_description}`. `429` carries
   call-out; after, it's `v2` beside `v1`.
 - The commercial monorepo consumes the contract and the conformance suite only
   through a release tag (submodule or Go module version), never `main`.
+
+### Which CLI works with which broker
+
+Decided by the Owner 2026-12-24, and defined here, in the open repo, not by the
+broker. The CLI is a session/v1 client only; the native apps use the private API
+and aren't covered by this.
+
+- **The contract has a minor version.** `openapi/session-v1.yaml`'s `info.version`
+  (`1.4.0`) rises with each additive change, released with this repo's tags.
+- **`compat.yaml`** at this repo's root says, for each release: the contract
+  version it implements (`contract: 1.4.0`), and the oldest CLI a broker built from
+  it accepts (`minimumCli: 0.3.0`). The commercial broker reads it from the release
+  tag it consumes, so raising the floor is a PR here and reaches the broker by the
+  Renovate bump. The floor rises only for a security fix, or before `v1.0.0` for a
+  breaking change, and the changelog calls it out.
+- **Both sides say their version on every call**, the OAuth endpoints included. The
+  CLI sends `User-Agent: passbroker/0.3.1 session-v1/1.4.0` (the contract version it
+  was built from); the broker answers with `Passbroker-Contract: 1.4.0`.
+- **The broker refuses an older CLI** with `400` `cli-too-old`, naming the minimum
+  and how to upgrade, before anything else.
+- **The CLI refuses an older broker.** When the broker's `Passbroker-Contract` minor
+  is below the one the CLI was built from, the CLI stops before its first ask with
+  `this broker speaks session/v1 1.3; this passbroker needs 1.4` (exit `1`). The
+  hosted broker is always current, so this is for the fake and self-built brokers.
+- `doctor` prints both versions and whether they fit; the fake broker reads the same
+  `compat.yaml` and the conformance suite checks both refusals.
 
 ## Conformance suite
 

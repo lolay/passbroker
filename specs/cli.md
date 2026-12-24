@@ -170,7 +170,9 @@ protocols (decided 2026-12-21; the adapters write these flags into the tools' co
 
 ### `doctor`
 
-A triage-style board (`[✓] [!] [✗] [ℹ]`): binary version and update, platform
+A triage-style board (`[✓] [!] [✗] [ℹ]`): binary version and update, the broker's
+session/v1 version and whether this CLI fits it ([session-v1.md](session-v1.md)
+"Which CLI works with which broker"), platform
 detection and attestation, broker reachable and clock skew under 60s, state
 directory permissions, `serve` alive and its socket, each installed hook pointing at
 this binary, other people's logins, and leftovers from a session that never ended
@@ -409,9 +411,9 @@ a reason (F6), so the session's terminal says why access stopped.
 | Code | Meaning | Commands |
 |---|---|---|
 | `0` | At least one provider granted or already provided; a sample approved (`try`); or the command did its job | all |
-| `1` | No answer: ask expired, broker unreachable, session invalid, or (for `token`) the provider refused a new token | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
+| `1` | No answer: ask expired, broker unreachable or older than this CLI needs, session invalid, or (for `token`) the provider refused a new token | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
 | `2` | The ask settled but nothing was granted (for `try`: denied) | `start`, `try`, `add`, `extend`, `status --wait` |
-| `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml`, a grant past the maximum (decided 2026-12-21, matching triage) | all |
+| `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml`, a grant past the maximum (decided 2026-12-21, matching triage), a CLI older than the broker accepts (`cli-too-old`) | all |
 | `4` | `doctor` found a failure (`[✗]`); warnings alone exit `0` | `doctor` |
 | `5` | Refused: the broker won't accept asks for this reason (an organization or member refusal, or every provider asked for paused; F8). Retrying won't help; tell the person (decided 2026-12-10) | `start`, `try`, `add`, `extend`, `status --wait` |
 | `130` | Interrupted | all |
