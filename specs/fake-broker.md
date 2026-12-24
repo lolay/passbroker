@@ -1,7 +1,10 @@
 # Fake broker
 
-Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Nothing is built
-yet: the fake arrives in roadmap m3.
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. The broker core
+is built (roadmap m3 s2): every session/v1 route, the person's side as Go methods, the
+refusals, and a binary that serves on loopback. The control API, the other scenarios,
+the approve page, the rest of the flags and `make fake-run` are next (m3 s3); until
+then nothing outside the process can answer an ask. Real tokens come with m5.
 
 A broker that speaks [session/v1](session-v1.md) from memory, so the CLI can be
 built, tested and demoed without the commercial service, a Passbroker account, a
@@ -10,9 +13,11 @@ is first proven against.
 
 ## What it is
 
-- **A package**, `internal/fakebroker`: `fakebroker.New(opts) *Broker` returns an
-  `http.Handler` with every session/v1 route, plus a control API for the person's
-  side. The CLI's tests start it in-process with `httptest.NewServer`, so they need
+- **A package**, `internal/fakebroker`: `fakebroker.New(opts) (*Broker, error)`
+  returns an `http.Handler` with every session/v1 route, plus the person's side as
+  methods (`Approve`, `Deny`, `EnterCode`, `RevokeSession`, `Refuse`, ...), which the
+  control API calls too. The error is for options that contradict each other. The
+  CLI's tests start it in-process with `httptest.NewServer`, so they need
   no ports, no network and no build step.
 - **A binary**, `cmd/fakebroker`, for hand testing, demos and other people's
   CI. `make build` builds it with the CLI, and `make fake-run` builds, then
@@ -38,11 +43,27 @@ is first proven against.
 - **Not in the shipped `passbroker` binary.** A security tool shouldn't carry a fake
   approver; no hidden `dev` subcommand.
 
-Same seams as the real broker (constructor injection, a `Clock`, a `Store`
-interface with a map implementation, an ID source), so tests can freeze time, step
-it past a grant's end, and get stable ids in golden output.
+Its seams are constructor options: a `Clock` (`FakeClock` for tests), the source of
+randomness every id, code and token comes from, and the `TokenSource` that mints. So
+tests can freeze time, step it past a grant's end, and get stable ids in golden
+output. State is maps behind one lock, with no `Store` interface: nothing would ever
+implement it twice, since persistence isn't planned.
+
+**Which addresses it answers as.** The binary answers only for the addresses it
+listens on, by name and port, and gives any other `Host` a `421`. That is what makes a
+proof's `htu` mean this broker, and it keeps a web page from reaching the fake through
+a DNS name of its own. In-process, with no `Origins` option, it takes the request's own
+host, since `httptest` picks the port. Until `--tls` is built, `--listen` takes a
+loopback address only.
 
 ## Playing the person
+
+Two people exist unless a test says otherwise: Alex (`alex@example.com`, username
+`alex`) in `acme`, who answers when nobody is named, and Sam (`sam@example.com`) in
+`globex`. A start that names no providers asks for `gcp` and `github` in `acme`, and
+`gcp` in `globex`. An attested start with no hint is pushed to Alex. Someone can't
+answer a start for an organization they aren't in: they get an error, and the ask stays
+open.
 
 The fake never approves on its own unless told to. Three ways to answer an ask:
 
@@ -56,7 +77,7 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
 
    | Route | Does |
    |---|---|
-   | `POST /_fake/asks/{ask}:approve` | `{ask}` is the ask id (from `/_fake/state`) or, for a START, its user code; body `{number?, providers?, grantSeconds?, added?, account?}`; `account` plays the person the session binds to; on a pushed ask a wrong `number` denies as the real one would |
+   | `POST /_fake/asks/{ask}:approve` | `{ask}` is the ask id (from `/_fake/state`) or, for a START, its user code; body `{number?, providers?, grantSeconds?, added?, account?}`; `account` plays the person the session binds to; on a pushed ask a wrong `number` denies as the real one would, and none at all means the right one |
    | `POST /_fake/asks/{ask}:deny` | settles `DENIED` |
    | `POST /_fake/sessions/{name}:revoke` | `REVOKED`, sends the `revoked` event |
    | `POST /_fake/sessions/{name}/grants/{provider}:revoke` | `REVOKED`, sends a `grant` event |
@@ -88,6 +109,8 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
 
 ## Fake providers and tokens
 
+- The catalog is `gcp`, `github`, `aws`, `azure`, `databricks` and `fake`. `aws` lends
+  for at most 12 hours, so a grant can be too long for one provider alone.
 - Every provider in the catalog is "connected" for the fake person unless
   `--not-connected databricks` or `--not-allowed aws` says otherwise. A
   `--not-allowed` provider is in the Session's `notAllowed` once approved.
@@ -101,16 +124,23 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
   sets a lower maximum for every session, to play an Enterprise policy; nothing
   raises it past 36 hours. Tests step past a 36-hour grant with the fake clock.
 - Operation 12 (`/session/v1/config`) serves the same fields as the hosted broker
-  with today's defaults; `--ask-ttl`, `--token-ttl` and `--max-grant` set theirs, and
-  `--config <field>=<seconds>` sets any other, so tests can shorten fail-closed or
-  send an out-of-range value to check the CLI refuses it.
+  with today's defaults; `--ask-ttl` and `--max-grant` set `askSeconds` and
+  `maxGrantSeconds`, and `--config <field>=<seconds>` sets any other, so tests can
+  shorten fail-closed or send an out-of-range value to check the CLI refuses it. The
+  fake follows its own config, except that no grant passes 36 hours whatever it says.
+  `--token-ttl` isn't in the config: it is how long a provider's token lasts.
 - It serves the contract's own docs like any broker (session-v1.md "HTTP binding"):
   `/session/v1/openapi.json`, `/session/v1/docs` and the `/session/v1` index.
 - It plays both sides of the version check (session-v1.md "Versioning and
   compatibility"): it answers with `Passbroker-Contract` from the `compat.yaml` it
   was built with, and refuses a CLI under its `minimumCli` with `400 cli-too-old`.
   `--minimum-cli 9.0.0` and `--contract 1.0.0` override them, so tests can see the
-  CLI's message for each refusal.
+  CLI's message for each refusal. A `dev` CLI is never too old (session-v1.md).
+- It asks for a server nonce in each proof only when told to (the `RequireNonce`
+  option), so a test can check that the CLI sends one. The nonce changes every 5
+  minutes, and the one before still works.
+- Tokens rotate as little as they can: a refresh gives a new access token and keeps the
+  refresh token, so an answer lost on the way doesn't cost the machine its session.
 - The `fake` provider (`passbroker start fake`) delivers through a token file at a
   path the test picks, so the adapter pipeline can be tested end to end with no
   provider CLI installed.
@@ -151,7 +181,10 @@ fake, then the commercial repo picks up the release.
 What it doesn't do: real OAuth to providers, real passkeys, persistence across
 restarts (`--state file.json` is a later nicety, not planned), attestation
 verification beyond "present and well-formed" (`--reject-attestation` makes it
-fail, to test the CLI's message).
+fail, to test the CLI's message). It believes none of an attestation's claims, so it
+neither checks `source` against them nor ends a grant with them. Nor does it
+rate-limit (no `429`), or fail a provider's own prompt (`PROMPT_DENIED`,
+`CONSENT_EXPIRED`).
 
 ## Open questions
 

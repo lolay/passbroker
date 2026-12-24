@@ -1,8 +1,9 @@
 # session/v1: the public session contract
 
 Status: approved 2026-12-24 (the Owner's review). Owner: not needed. The document
-([`openapi/session-v1.yaml`](../openapi/session-v1.yaml)), its Go types and
-`compat.yaml` are built; `conformance/` comes later in roadmap m3.
+([`openapi/session-v1.yaml`](../openapi/session-v1.yaml)), its Go types,
+`compat.yaml` and a fake broker that serves every operation are built;
+`conformance/` comes later in roadmap m3.
 
 The one contract the open CLI speaks to a broker: start a session, wait for the
 person's answer, mint provider tokens inside the grant, ask for more, end. The
@@ -515,6 +516,29 @@ What the sections above leave open, settled when the OpenAPI document was writte
   `urn:uuid:<request id>`. Timestamps are RFC 3339 in UTC with `Z`.
   `Passbroker-Contract` is `MAJOR.MINOR.PATCH`. Both headers are on every response.
 
+- Every settled ask has one result per provider asked for. When the ask's own
+  `state` or `endReason` says why nothing was granted (expired, cancelled, refused,
+  a wrong number), each is `DECLINED` with no `reason`. A person's Deny is
+  `REMOVED_BY_PERSON` on each. A `START` that named no providers was asking for the
+  organization's defaults, which its `providers` and results list once it binds.
+
+**Proofs** (RFC 9449, settled when the fake broker was written, 2026-12-24)
+
+- One `DPoP` header, `ES256` only, with `jti`, `htm`, `htu` and `iat`, and `ath` on
+  every call that sends an access token. `htu` is the URI the client called, by an
+  address the broker answers as: a broker never takes the request's `Host` as proof
+  of its own name.
+- `iat` is within 60 seconds of the broker's clock, either way: the skew `doctor`
+  checks. A `jti` works once per key, on any route, for as long as its `iat` would.
+- A broker may ask for its own nonce (RFC 9449 §8 and §9), so a CLI has to be able
+  to send one. It answers `400` `use_dpop_nonce` on an OAuth endpoint, or `401`
+  `about:blank` with `error="use_dpop_nonce"` in `WWW-Authenticate`, and the nonce in
+  `DPoP-Nonce`; the CLI repeats the call with that nonce in a new proof. This is the
+  one error the CLI tells by a header and not by `type`. Any answer to a call with a
+  proof may carry the next nonce.
+- A good proof by another key is `invalid_dpop_proof` on an OAuth endpoint, never
+  `invalid_grant`, which the CLI reads as a session that is over.
+
 **Requests**
 
 - Operation 1 requires `client_id`, `session_name`, `source` (with every member of
@@ -528,11 +552,50 @@ What the sections above leave open, settled when the OpenAPI document was writte
   carries no `results` and may leave out `session`, and `refresh_token` when the old one stays good (RFC 6749 §6).
 - A broker refuses only a `passbroker/` `User-Agent` older than its floor; the
   header isn't required.
+- An OAuth parameter sent twice is `invalid_request`, and an empty one counts as not
+  sent (RFC 6749 §3.2). A member of `source` the broker doesn't know is ignored; one
+  that is missing is `invalid_request`.
+- Operations 5 and 11 take `application/json` alone (`415`), and tell member names
+  apart by case. A member sent twice is `400`.
+
+**Codes and tokens**
+
+- A device code works once: after a successful poll it is `invalid_grant`. An
+  approval outlives the ask's `expiresAt`, so a poll just after it still succeeds.
+- A session that was over before its code was redeemed (revoked, or cancelled by
+  `/oauth/revoke` as the person approved) answers `expired_token`. Cancelling an
+  approved start ends its session, since nobody holds its credential; the ask stays
+  `APPROVED`.
+- `/oauth/revoke` takes a device code and nothing else: any other token is `200` with
+  no effect, as an unknown one is (RFC 7009 §2.2).
+- A client polling early gets `slow_down` and 5 more seconds on its interval, for
+  good (RFC 8628 §3.5). Only a waiting ask answers that.
+
+**Asks and grants**
+
+- An `ADD` or `EXTEND` never shortens a live grant. An `ADD` may name a provider that
+  is still `GRANTED`, which extends it.
+- An `EXTEND` that names a provider with no live grant is `403` `grant-not-active`,
+  and an empty one with nothing granted is `422` `validation-error`. Naming a provider
+  twice is `validation-error` too.
+- `end` sets every grant that was `GRANTED` to `REVOKED`, and an ask still open when
+  its session ends is `CANCELLED`.
+- Operation 11 ignores a provider with no grant on the session (the person may have
+  removed it), and marks nothing when it answers `409`. An empty list covers every
+  grant, so it is `409` while one is `GRANTED`, and sets the session's own `clearedAt`
+  only once the session is over.
+- Someone who enters a code for an organization they don't belong to binds nothing:
+  the ask stays open and polling doesn't change, so the machine learns nothing.
 
 **The event stream.** Each `data:` object is `type` (the event's name) and the
 changed resource under that name: `session`, `grant` or `ask`. A `revoked` event
 carries `session`, `reason` and `helpUrl` (an org action), and `revokedBy` (the
 person's email) and `revokedFrom` (`PHONE`, `CONSOLE`, `MCP`) when a person did it.
+Every event has an `id`. A client that sends the last one it saw gets what came after
+it and no snapshot; with an id the broker doesn't know, or none, the snapshot is
+first. A `session` event follows a `grant` or `ask` event that changed the session;
+`revoked` stands alone. The broker closes the stream after the event that says the
+session is over, and not when the access token that opened it expires.
 
 **Docs and metadata.** The index is `{openapi, docs, oauthMetadata}`, all URIs, and
 a request whose `Accept` includes `text/html` gets `303` to the page instead. The
@@ -647,6 +710,11 @@ and aren't covered by this.
   was built from); the broker answers with `Passbroker-Contract: 1.4.0`.
 - **The broker refuses an older CLI** with `400` `cli-too-old`, naming the minimum
   and how to upgrade, before anything else.
+- **A build that isn't a release says `dev`** (`passbroker/dev session-v1/1.4.0`), and
+  no broker refuses it. Versions compare as SemVer does (`0.3.0-rc.1` is older than
+  `0.3.0`; `+abc1234` changes nothing), and one that isn't SemVer isn't older than
+  anything. The floor keeps old releases from failing in ways they can't explain. It
+  isn't a security boundary, since any client can send any `User-Agent`.
 - **The CLI refuses an older broker.** When the broker's `Passbroker-Contract` minor
   is below the one the CLI was built from, the CLI stops before its first ask with
   `this broker speaks session/v1 1.3; this passbroker needs 1.4` (exit `1`). The

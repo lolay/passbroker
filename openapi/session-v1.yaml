@@ -180,6 +180,10 @@ paths:
         and no grants, empty `results`, an `access_token` that every call refuses as `session-over`,
         and no `refresh_token`.
 
+        A device code works once, and only with the key `dpop_jkt` named. When the
+        session was over before its code was redeemed, polling answers
+        `expired_token`.
+
         Refresh answers `invalid_grant` once the session is over, with `end_reason`
         and `help_url` when an organization action revoked it.
       security: []
@@ -198,6 +202,8 @@ paths:
             The session credential. Polling success is a `PollTokenResponse`, which
             always carries `session` and `results`.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -212,9 +218,12 @@ paths:
           description: |
             `authorization_pending`, `slow_down`, `access_denied`, `expired_token`,
             `invalid_grant`, `invalid_request`, `invalid_client`,
-            `unsupported_grant_type`, `invalid_dpop_proof`, or `cli-too-old` with
+            `unsupported_grant_type`, `invalid_dpop_proof` (a wrong key included),
+            `use_dpop_nonce` with a `DPoP-Nonce`, or `cli-too-old` with
             `minimum_cli`.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -234,7 +243,9 @@ paths:
       description: |
         Operation 7 for a START ask, which has no access token behind it yet. The
         ask becomes `CANCELLED`, the session `ENDED`, and polling answers
-        `expired_token`. The `DPoP` proof is by the key `dpop_jkt` bound.
+        `expired_token`. The `DPoP` proof is by the key `dpop_jkt` bound. A code
+        approved but not redeemed yet ends its session too; the ask stays
+        `APPROVED`.
       security: []
       parameters:
         - $ref: "#/components/parameters/UserAgent"
@@ -249,15 +260,20 @@ paths:
         "200":
           description: Revoked, or there was nothing to revoke (RFC 7009 §2.2). No body.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
               $ref: "#/components/headers/PassbrokerRequestId"
         "400":
           description: |
-            `invalid_request`, `invalid_client`, `invalid_dpop_proof`, or
-            `cli-too-old` with `minimum_cli`.
+            `invalid_request`, `invalid_client`, `invalid_dpop_proof` (a wrong key
+            included), `use_dpop_nonce` with a `DPoP-Nonce`, or `cli-too-old` with
+            `minimum_cli`.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -387,6 +403,8 @@ paths:
         "200":
           description: The session.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             ETag:
               $ref: "#/components/headers/ETag"
             Passbroker-Contract:
@@ -400,6 +418,8 @@ paths:
         "304":
           description: Unchanged since `If-None-Match`.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             ETag:
               $ref: "#/components/headers/ETag"
             Passbroker-Contract:
@@ -433,10 +453,12 @@ paths:
         | `revoked` | the session was revoked |
 
         A `: heartbeat` comment comes every `heartbeatSeconds`. The client resumes
-        with `Last-Event-ID`. If no byte arrives for `staleSeconds`, or the stream
-        can't connect, the client polls operation 3 every `fallbackPollSeconds`;
-        after `failClosedSeconds` with neither it clears every hook until one comes
-        back. All four come from the broker's config.
+        with `Last-Event-ID`: the stream carries on after that event, with no
+        snapshot, or starts over with one when the broker doesn't know the id. It
+        closes after the event that says the session is over. If no byte arrives for
+        `staleSeconds`, or the stream can't connect, the client polls operation 3
+        every `fallbackPollSeconds`; after `failClosedSeconds` with neither it clears
+        every hook until one comes back. All four come from the broker's config.
       parameters:
         - $ref: "#/components/parameters/UserAgent"
         - $ref: "#/components/parameters/DpopProof"
@@ -452,6 +474,8 @@ paths:
             The stream. The schema is that of each event's `data:` JSON object, not
             of the whole body.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -505,6 +529,8 @@ paths:
         "201":
           description: The ask, `PENDING`.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Location:
               $ref: "#/components/headers/AskLocation"
             Passbroker-Contract:
@@ -518,6 +544,8 @@ paths:
         "303":
           description: A replay of the same `Idempotency-Key` and request. No body.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Location:
               $ref: "#/components/headers/AskLocation"
             Passbroker-Contract:
@@ -541,9 +569,10 @@ paths:
           $ref: "#/components/responses/ProblemUnauthorized"
         "403":
           description: |
-            `session-over`; or a refusal: `org-suspended`, `org-paused`,
+            `session-over`; a refusal: `org-suspended`, `org-paused`,
             `member-suspended`, or `provider-paused` when every provider asked for
-            is paused.
+            is paused; or `grant-not-active` (`provider`) for an `EXTEND` that names
+            one with no live grant.
           headers:
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
@@ -607,6 +636,8 @@ paths:
         "200":
           description: The ask.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -657,6 +688,8 @@ paths:
         "200":
           description: The ask as it now is.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -701,6 +734,8 @@ paths:
         "200":
           description: The token.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -774,6 +809,8 @@ paths:
         "200":
           description: The session, over.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -842,7 +879,8 @@ paths:
       summary: Confirm the machine cleared its hooks after a revoke
       description: |
         Operation 11. Sets `clearedAt` on each named grant, or, with an empty list
-        after a `revoked` event, on the session and every grant. Idempotent: a
+        after a `revoked` event, on the session and every grant. A named provider
+        with no grant on the session is ignored. Idempotent: a
         second call leaves the first time in place. Accepts a revoked session's
         access token, even an expired one, as long as the `DPoP` proof matches the
         session key.
@@ -859,6 +897,8 @@ paths:
         "200":
           description: The session with its `clearedAt` times.
           headers:
+            DPoP-Nonce:
+              $ref: "#/components/headers/DpopNonce"
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
             Passbroker-Request-Id:
@@ -883,7 +923,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
         "409":
-          description: "`grant-not-revoked`: the named `provider`'s grant is still `GRANTED`."
+          description: "`grant-not-revoked`: the `provider`'s grant, named or in an empty list's every grant, is still `GRANTED`. Nothing is marked."
           headers:
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
@@ -1012,8 +1052,17 @@ components:
       required: true
       schema:
         type: string
+    DpopNonce:
+      description: |
+        The nonce the next `DPoP` proof must carry, from a broker that asks for one
+        (RFC 9449 §8 and §9).
+      required: false
+      schema:
+        type: string
     WwwAuthenticate:
-      description: A `DPoP` challenge (RFC 9449 §7.1).
+      description: |
+        A `DPoP` challenge (RFC 9449 §7.1). `error="use_dpop_nonce"` means the same
+        call with the `DPoP-Nonce` in a new proof.
       required: false
       schema:
         type: string
@@ -1033,8 +1082,11 @@ components:
     ProblemUnauthorized:
       description: |
         `dpop-proof-invalid` (the proof doesn't match the session's key), or
-        `about:blank` for a missing, unknown or expired access token.
+        `about:blank` for a missing, unknown or expired access token, or a proof
+        that lacks the broker's nonce.
       headers:
+        DPoP-Nonce:
+          $ref: "#/components/headers/DpopNonce"
         WWW-Authenticate:
           $ref: "#/components/headers/WwwAuthenticate"
         Passbroker-Contract:
@@ -1503,7 +1555,9 @@ components:
         reason:
           $ref: "#/components/schemas/ResultReason"
           readOnly: true
-          description: Left out for `GRANTED` and `ADDED`.
+          description: |
+            Left out for `GRANTED` and `ADDED`, and when the ask's own `state` or
+            `endReason` says why: expired, cancelled, refused or a wrong number.
         expiresAt:
           type: string
           format: date-time
@@ -2356,6 +2410,7 @@ components:
             - invalid_scope
             - unsupported_grant_type
             - invalid_dpop_proof
+            - use_dpop_nonce
             - temporarily_unavailable
             - cli-too-old
             - attestation-invalid

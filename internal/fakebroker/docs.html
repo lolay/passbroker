@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Info.Title}} {{.Info.Version}}</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+code, pre { font: 14px/1.5 ui-monospace, monospace; }
+pre { overflow-x: auto; }
+.text { white-space: pre-line; }
+section { border-top: 1px solid; margin-top: 2rem; }
+dt { font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>{{.Info.Title}} <small>{{.Info.Version}}</small></h1>
+<p>Served by a fake broker. The whole document: <a href="/session/v1/openapi.json">openapi.json</a>.</p>
+<div class="text">{{.Info.Description}}</div>
+{{- define "operation"}}
+<section id="{{.Op.OperationID}}">
+<h2>{{.Op.Summary}}</h2>
+<p><code>{{.Method}} {{.Path}}</code> ({{.Op.OperationID}})</p>
+<div class="text">{{.Op.Description}}</div>
+<dl>
+{{- range $status, $response := .Op.Responses}}
+<dt>{{$status}}</dt>
+<dd class="text">{{if $response.Ref}}<a href="#response-{{refName $response.Ref}}">{{refName $response.Ref}}</a>{{else}}{{$response.Description}}{{end}}</dd>
+{{- end}}
+</dl>
+</section>
+{{- end}}
+{{- range $path, $item := .Paths}}
+{{- with $item.Get}}{{template "operation" (row "GET" $path .)}}{{end}}
+{{- with $item.Post}}{{template "operation" (row "POST" $path .)}}{{end}}
+{{- end}}
+<h2>Shared responses</h2>
+<dl>
+{{- range $name, $response := .Components.Responses}}
+<dt id="response-{{$name}}">{{$name}}</dt>
+<dd class="text">{{$response.Description}}</dd>
+{{- end}}
+</dl>
+<h2>Schemas</h2>
+{{- range $name, $schema := .Components.Schemas}}
+<details id="schema-{{$name}}"><summary><code>{{$name}}</code></summary><pre>{{indent $schema}}</pre></details>
+{{- end}}
+</body>
+</html>
