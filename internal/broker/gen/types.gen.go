@@ -441,6 +441,21 @@ func (e Platform) Valid() bool {
 	}
 }
 
+// Defines values for PollTokenResponseTokenType.
+const (
+	PollTokenResponseTokenTypeDPoP PollTokenResponseTokenType = "DPoP"
+)
+
+// Valid indicates whether the value is a known member of the PollTokenResponseTokenType enum.
+func (e PollTokenResponseTokenType) Valid() bool {
+	switch e {
+	case PollTokenResponseTokenTypeDPoP:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemType.
 const (
 	ProblemTypeAboutBlank              ProblemType = "about:blank"
@@ -1175,6 +1190,11 @@ type OAuthError struct {
 	// MinimumCli `cli-too-old`: the oldest CLI this broker accepts.
 	MinimumCli *string `json:"minimum_cli,omitempty"`
 
+	// Organization `access_denied` with an `end_reason` of `ORG_SUSPENDED`, `ORG_PAUSED`
+	// or `MEMBER_SUSPENDED`, on a session the person has bound: the
+	// organization that refused. Never sent otherwise.
+	Organization *Organization `json:"organization,omitempty"`
+
 	// Results `access_denied`: the per-provider block.
 	Results *[]Result `json:"results,omitempty"`
 }
@@ -1186,12 +1206,12 @@ type OAuthErrorError string
 type OAuthMetadata struct {
 	DeviceAuthorizationEndpoint       string    `json:"device_authorization_endpoint"`
 	DpopSigningAlgValuesSupported     *[]string `json:"dpop_signing_alg_values_supported,omitempty"`
-	GrantTypesSupported               *[]string `json:"grant_types_supported,omitempty"`
+	GrantTypesSupported               []string  `json:"grant_types_supported"`
 	Issuer                            string    `json:"issuer"`
-	ResponseTypesSupported            *[]string `json:"response_types_supported,omitempty"`
+	ResponseTypesSupported            []string  `json:"response_types_supported"`
 	RevocationEndpoint                string    `json:"revocation_endpoint"`
 	TokenEndpoint                     string    `json:"token_endpoint"`
-	TokenEndpointAuthMethodsSupported *[]string `json:"token_endpoint_auth_methods_supported,omitempty"`
+	TokenEndpointAuthMethodsSupported []string  `json:"token_endpoint_auth_methods_supported"`
 }
 
 // Organization defines model for Organization.
@@ -1202,6 +1222,26 @@ type Organization struct {
 
 // Platform defines model for Platform.
 type Platform string
+
+// PollTokenResponse A successful poll: the token response with the session and what happened to each provider.
+type PollTokenResponse struct {
+	AccessToken string `json:"access_token"`
+	ExpiresIn   int    `json:"expires_in"`
+
+	// RefreshToken DPoP-bound; works while the session is `ACTIVE`. Left out for a sample.
+	RefreshToken *string `json:"refresh_token,omitempty"`
+
+	// Results One per provider asked for, plus any the person added; empty on a
+	// sample.
+	Results []Result `json:"results"`
+
+	// Session On polling success.
+	Session   Session                    `json:"session"`
+	TokenType PollTokenResponseTokenType `json:"token_type"`
+}
+
+// PollTokenResponseTokenType defines model for PollTokenResponse.TokenType.
+type PollTokenResponseTokenType string
 
 // Problem RFC 9457 problem details. The members after `instance` are extensions; each
 // says which types carry it.
@@ -1577,6 +1617,11 @@ type RequestTokenParams struct {
 
 	// DPoP A DPoP proof JWT (RFC 9449) by the session's key.
 	DPoP DpopProof `json:"DPoP"`
+}
+
+// RequestToken200JSONResponseBody defines the 200 response body for RequestToken for application/json ContentType.
+type RequestToken200JSONResponseBody struct {
+	union json.RawMessage
 }
 
 // GetIndexParams defines parameters for GetIndex.
@@ -2144,6 +2189,68 @@ func (t TokenRequest) MarshalJSON() ([]byte, error) {
 }
 
 func (t *TokenRequest) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsPollTokenResponse returns the union data inside the RequestToken200JSONResponseBody as a PollTokenResponse
+func (t RequestToken200JSONResponseBody) AsPollTokenResponse() (PollTokenResponse, error) {
+	var body PollTokenResponse
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromPollTokenResponse overwrites any union data inside the RequestToken200JSONResponseBody as the provided PollTokenResponse
+func (t *RequestToken200JSONResponseBody) FromPollTokenResponse(v PollTokenResponse) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergePollTokenResponse performs a merge with any union data inside the RequestToken200JSONResponseBody, using the provided PollTokenResponse
+func (t *RequestToken200JSONResponseBody) MergePollTokenResponse(v PollTokenResponse) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTokenResponse returns the union data inside the RequestToken200JSONResponseBody as a TokenResponse
+func (t RequestToken200JSONResponseBody) AsTokenResponse() (TokenResponse, error) {
+	var body TokenResponse
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTokenResponse overwrites any union data inside the RequestToken200JSONResponseBody as the provided TokenResponse
+func (t *RequestToken200JSONResponseBody) FromTokenResponse(v TokenResponse) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTokenResponse performs a merge with any union data inside the RequestToken200JSONResponseBody, using the provided TokenResponse
+func (t *RequestToken200JSONResponseBody) MergeTokenResponse(v TokenResponse) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t RequestToken200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *RequestToken200JSONResponseBody) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

@@ -309,10 +309,13 @@ continues into the approval.
   `device_code`, `client_id`, with a `DPoP` proof. Errors per §3.5:
   `authorization_pending`, `slow_down`, `access_denied` (denied or nothing granted;
   the body's `results` member carries the per-provider block, and `end_reason` and
-  `help_url` members carry a refusal or a number mismatch), `expired_token`.
-  Success: `access_token`, `token_type: DPoP`, `expires_in`, `refresh_token`, and a
-  `session` member with the Session. For a sample, success carries the `session`
-  member already `ENDED` with `sample: true` and no grants, an `access_token` that
+  `help_url` members carry a refusal or a number mismatch; a refusal also carries
+  `organization`, "Refusals"), `expired_token`.
+  Success: `access_token`, `token_type: DPoP`, `expires_in`, `refresh_token`, a
+  `session` member with the Session, and `results`: a Result for every provider
+  asked for, plus any the person added, so the CLI can say what was declined and why
+  (cli.md F1; Q12). For a sample, success carries the `session` member already
+  `ENDED` with `sample: true` and no grants, empty `results`, an `access_token` that
   every call refuses as `session-over`, and no `refresh_token`; the CLI reports
   success and discards it.
 - **Refresh**: `grant_type=refresh_token`, with a `DPoP` proof by the same key.
@@ -479,6 +482,12 @@ What the sections above leave open, settled when the OpenAPI document was writte
   verification URIs on an `ADD` or `EXTEND` ask. A string this spec calls empty is
   `""` (`number`, `repository`, `ref`, `commit`), and a list with nothing in it is
   `[]` (`grants`, `requestable`, an ask's `results` until it settles).
+- `access_denied` carries `organization` (`{slug, name}`) only with an `end_reason`
+  of `ORG_SUSPENDED`, `ORG_PAUSED` or `MEMBER_SUSPENDED`, and only once the session
+  is bound (the person entered the code, or an attestation bound it), so the CLI can
+  name it (cli.md F8). It is never sent on a plain denial, an expiry or a number
+  mismatch, nor for an `organization` or `login_hint` the request only named; the
+  device authorization answers the same for every organization and hint (Q13).
 - A grant's `revokedReason` is set only when an organization action revoked it
   (`PAUSED_BY_ORG`, `ORG_PAUSED`, `MEMBER_SUSPENDED`).
 - `session_name` is 1 to 48 lower-case letters, digits and inner hyphens. Ask ids
@@ -495,8 +504,8 @@ What the sections above leave open, settled when the OpenAPI document was writte
 - A `local_declines` `reason` has one value, `SIGNED_IN_AS_ANOTHER`.
 - On operations 5 and 11 both body members are required, and `grantSeconds` is at
   least 1.
-- A token response's `session` is there on polling success; a refresh may leave out
-  `session`, and `refresh_token` when the old one stays good (RFC 6749 §6).
+- A token response's `session` and `results` are there on polling success; a refresh
+  carries no `results` and may leave out `session`, and `refresh_token` when the old one stays good (RFC 6749 §6).
 - A broker refuses only a `passbroker/` `User-Agent` older than its floor; the
   header isn't required.
 
@@ -508,7 +517,10 @@ person's email) and `revokedFrom` (`PHONE`, `CONSOLE`, `MCP`) when a person did 
 **Docs and metadata.** The index is `{openapi, docs, oauthMetadata}`, all URIs, and
 a request whose `Accept` includes `text/html` gets `303` to the page instead. The
 OAuth metadata always has `issuer`, `device_authorization_endpoint`,
-`token_endpoint` and `revocation_endpoint`.
+`token_endpoint`, `revocation_endpoint`, `grant_types_supported`,
+`response_types_supported` (`["none"]`: there is no authorization endpoint) and
+`token_endpoint_auth_methods_supported` (`["none"]`: the CLI is a public client),
+since RFC 8414's defaults for the last three would be wrong.
 
 **Status codes**
 
@@ -585,7 +597,8 @@ authorization, the only call that takes an attestation). `429` carries
   `oasdiff breaking` against the last release tag that has the document. There a
   new enum value or union member is a warning, since clients ignore what they don't
   know, and a dropped request member is an error, since servers keep what a
-  released CLI sends (`openapi/oasdiff-severity.txt`).
+  released CLI sends. A dropped response member, optional ones included, is an error
+  too, since a released CLI may read it (`openapi/oasdiff-severity.txt`).
 - `v1` is a draft until launch brings the first outside users and `v1.0.0`
   declares it stable (roadmap m8). Before then a breaking change is a minor CLI release with a changelog
   call-out; after, it's `v2` beside `v1`.
@@ -692,6 +705,18 @@ length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
   ask length and poll interval. (c) (a), plus a config call the CLI reads first.
   Answered: (c), decided by the Owner 2026-12-24 (operation 12), the values held in
   memory in native types so an agent or another process can't change them.
+
+- **Q12. How a successful START reports declined providers.** (a) `results` on the
+  polling success, the same shape as `access_denied`'s, required there
+  (Recommended): the CLI needs it for cli.md F1's declined line. (b) The CLI reads
+  the START ask, which needs the ask's id and another call. Answered: (a),
+  2026-12-24, confirmed with the merge of the OpenAPI document.
+
+- **Q13. How a refused START names the organization.** (a) An optional
+  `organization` on `access_denied`, only for the three organization refusals and
+  only once the session is bound (Recommended): cli.md F8 needs the name, and no
+  Session is returned. (b) F8 says "your organization" when the CLI wasn't told
+  one. Answered: (a), 2026-12-24, confirmed with the merge of the OpenAPI document.
 
 ## Appendix: the Connect mapping not taken
 

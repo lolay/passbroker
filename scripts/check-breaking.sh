@@ -6,7 +6,8 @@
 # openapi/oasdiff-severity.txt (oasdiff takes no comments in it) sets the levels
 # to specs/session-v1.md "Versioning and compatibility": clients ignore unknown
 # enum values, so a new value or union member is a warning; servers keep every
-# member a released CLI sends, so dropping a request member is an error.
+# member a released CLI sends, so dropping a request member is an error, and a CLI
+# reads optional response members, so dropping one of those is an error too.
 # Usage: scripts/check-breaking.sh <oasdiff command...>
 set -euo pipefail
 

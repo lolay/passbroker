@@ -173,8 +173,11 @@ paths:
         and `help_url` a refusal or a number mismatch) or `expired_token`. The CLI
         never expires an ask on its own clock.
 
+        Polling success carries `session` and `results`, one per provider asked for
+        plus any the person added, so the CLI can say what was declined and why.
+
         For a sample, success carries `session` already `ENDED` with `sample: true`
-        and no grants, an `access_token` that every call refuses as `session-over`,
+        and no grants, empty `results`, an `access_token` that every call refuses as `session-over`,
         and no `refresh_token`.
 
         Refresh answers `invalid_grant` once the session is over.
@@ -190,7 +193,9 @@ paths:
               $ref: "#/components/schemas/TokenRequest"
       responses:
         "200":
-          description: The session credential. Polling success also carries `session`.
+          description: |
+            The session credential. Polling success is a `PollTokenResponse`, which
+            always carries `session` and `results`.
           headers:
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"
@@ -199,7 +204,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TokenResponse"
+                anyOf:
+                  - $ref: "#/components/schemas/PollTokenResponse"
+                  - $ref: "#/components/schemas/TokenResponse"
         "400":
           description: |
             `authorization_pending`, `slow_down`, `access_denied`, `expired_token`,
@@ -1070,6 +1077,11 @@ components:
             $ref: "#/components/schemas/Problem"
     ProblemDefault:
       description: "Any other error, `about:blank` with its status."
+      headers:
+        Passbroker-Contract:
+          $ref: "#/components/headers/PassbrokerContract"
+        Passbroker-Request-Id:
+          $ref: "#/components/headers/PassbrokerRequestId"
       content:
         application/problem+json:
           schema:
@@ -1570,6 +1582,14 @@ components:
           description: For `EXTEND`, empty means every granted provider.
           items:
             $ref: "#/components/schemas/NewAskProvider"
+      if:
+        properties:
+          kind:
+            const: ADD
+      then:
+        properties:
+          providers:
+            minItems: 1
 
     NewAskProvider:
       type: object
@@ -2012,7 +2032,14 @@ components:
 
     OAuthMetadata:
       type: object
-      required: [issuer, device_authorization_endpoint, token_endpoint, revocation_endpoint]
+      required:
+        - issuer
+        - device_authorization_endpoint
+        - token_endpoint
+        - revocation_endpoint
+        - grant_types_supported
+        - response_types_supported
+        - token_endpoint_auth_methods_supported
       properties:
         issuer:
           type: string
@@ -2242,6 +2269,22 @@ components:
           readOnly: true
           description: On polling success.
 
+    PollTokenResponse:
+      description: "A successful poll: the token response with the session and what happened to each provider."
+      allOf:
+        - $ref: "#/components/schemas/TokenResponse"
+        - type: object
+          required: [session, results]
+          properties:
+            results:
+              type: array
+              readOnly: true
+              description: |
+                One per provider asked for, plus any the person added; empty on a
+                sample.
+              items:
+                $ref: "#/components/schemas/Result"
+
     RevocationRequest:
       type: object
       required: [token]
@@ -2301,6 +2344,13 @@ components:
           format: uri
           readOnly: true
           description: With `end_reason`.
+        organization:
+          $ref: "#/components/schemas/Organization"
+          readOnly: true
+          description: |
+            `access_denied` with an `end_reason` of `ORG_SUSPENDED`, `ORG_PAUSED`
+            or `MEMBER_SUSPENDED`, on a session the person has bound: the
+            organization that refused. Never sent otherwise.
         minimum_cli:
           type: string
           readOnly: true

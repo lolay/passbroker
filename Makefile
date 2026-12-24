@@ -127,7 +127,7 @@ openapi-breaking: ## Fail on a change that breaks the last release tag (oasdiff)
 
 # Installs exactly what package-lock.json pins, again when either file changes.
 $(NPM_STAMP): package.json package-lock.json
-	npm ci --ignore-scripts --no-fund --no-audit
+	npm ci --include=dev --ignore-scripts --no-fund --no-audit
 
 ##@ GitHub
 
