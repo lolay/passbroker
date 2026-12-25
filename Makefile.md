@@ -46,7 +46,7 @@ rest stand alone.
 | `build` | `go build -ldflags "-X ..." -o bin/ ./cmd/...`, stamped with the build version (below) |
 | `lint` | `openapi-lint`, `openapi-compat` and `generate-check` (below), then `golangci-lint fmt --diff`, `go mod tidy -diff`, `go vet`, `golangci-lint run`; writes nothing in the tree |
 | `format` | `golangci-lint fmt` (gofmt, goimports) and `go mod tidy` |
-| `test` | `go test -race -cover ./...` (the race detector needs a C compiler) |
+| `test` | `go test -race -cover ./...` (the race detector needs a C compiler), the [conformance suite](./specs/session-v1.md#conformance-suite) against the fake broker included, which waits on real time for about a minute |
 | `vuln` | `govulncheck ./...`; a vulnerability the code calls fails it. Reads <https://vuln.go.dev> |
 | `ci` | `build`, `lint`, `test`, `vuln`, `openapi-breaking`: the full pre-push gate |
 | `pre-commit` | Alias of `ci` |

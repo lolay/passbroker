@@ -149,14 +149,16 @@ make fake-run FAKE_ARGS="--scenario approve-after=3s"
 You play the person on its approve page (`http://127.0.0.1:8787/approve`), a script
 plays them through its control API (`/_fake/`), or a scenario does it for you. It
 approves nobody real and its tokens are useless. The [conformance
-suite](specs/session-v1.md#conformance-suite) runs against any broker and is how a
-broker proves it speaks session/v1.
+suite](specs/session-v1.md#conformance-suite) ([`conformance/`](conformance)) runs
+against any broker, given a `Person` that plays yours, and is how a broker proves it
+speaks session/v1. `make test` runs it against the fake.
 
 ## Status
 
 Design. The CLI, the contract and the fake broker are specified and approved. The
 contract is written, [openapi/session-v1.yaml](openapi/session-v1.yaml), and the fake
-broker serves every operation in it, with a person you can play.
+broker serves every operation in it, with a person you can play, and passes the
+conformance suite.
 The build is at m2 (scaffold and release pipeline) and m3 (contract and fake
 broker); then come the commands on the fake (m4), the first adapters (m5), the agent
 plugin (m6), the real broker with Google Cloud end to end (m7) and launch (m8). It
