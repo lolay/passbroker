@@ -1,7 +1,7 @@
 # Roadmap
 
-Status: approved 2026-12-24 (the Owner's review). m1 is done; m2 is being built (s1,
-s2 and s3 are done, s4 is not). Owner: not needed.
+Status: approved 2026-12-24 (the Owner's review). m1 is done; m2's code is built (s1,
+s2 and s3 are done; s4 is built, not yet released). Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -178,6 +178,10 @@ and `publish.yml`, `specs/releasing.md`. The Owner adds `RELEASE_TAG_PAT`,
 `level=minor`. Rows for passbroker in the tap's and bucket's READMEs. Runs beside
 m3 onward, not before it. Check: `v0.1.0` installs from all three channels and
 `passbroker --version` matches.
+
+Built, not yet released: the files are in and a snapshot builds all six targets
+([releasing.md](releasing.md)). The check waits for the three secrets and the
+dispatch; the README rows go in with them.
 
 ### ⬜ m3 - Contract and fake broker
 

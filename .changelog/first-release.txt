@@ -1,0 +1,5 @@
+```release-note:added
+The `passbroker` command line: `--version`, `--help`, `help`, `completion` and
+a man page. `status`, `start`, `add`, `extend`, `end`, `token`, `config` and
+`serve` are placeholders that exit `3` with `not built yet`.
+```

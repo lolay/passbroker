@@ -16,7 +16,8 @@ You need Git, make, a C compiler (the tests run with the race detector, which
 needs cgo) and Go: the version in [`.go-version`](./.go-version) is the
 one we build and test with, and the `go` line in [`go.mod`](./go.mod) is the
 oldest that builds passbroker. The linter and the vulnerability scanner come with
-the module, so there is nothing else to install.
+the module. The release targets also need
+[goreleaser](https://goreleaser.com) and Python 3.
 
 ```sh
 git clone https://github.com/lolay/passbroker.git
@@ -42,8 +43,8 @@ make format    # apply gofmt and goimports, tidy go.mod
 make ci        # build, lint, test, vuln: run it before you push
 ```
 
-CI runs `make ci` and `make doctor STRICT=1` on every pull request, and builds and
-tests on the oldest supported Go.
+CI runs `make ci`, `make doctor STRICT=1` and `make release-check` on every pull
+request, and builds and tests on the oldest supported Go.
 
 ## Design first
 
@@ -64,6 +65,8 @@ session/v1 always starts here.
   the diff.
 - Tests never touch the network or your real home directory.
 - Keep it cross-platform: build paths with `filepath`.
+- A user-visible change adds a changelog fragment in
+  [`.changelog/`](./.changelog/README.md); don't edit `CHANGELOG.md`.
 
 ## Commits and pull requests
 
@@ -74,3 +77,6 @@ session/v1 always starts here.
 - Pull requests are **squash-merged**, with the title and description as the
   commit message on `main`.
 - Agent contributors: see [`AGENTS.md`](./AGENTS.md).
+
+Maintainers cut releases with the Release workflow: see
+[`specs/releasing.md`](./specs/releasing.md).

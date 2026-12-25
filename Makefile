@@ -13,16 +13,17 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 .PHONY: help init doctor build lint format test vuln ci pre-commit clean \
-        gh-runs-list gh-runs-watch gh-runs-status bump \
-        publish-formula publish-scoop release
+        gh-runs-list gh-runs-watch gh-runs-status bump man snapshot \
+        release-check publish-formula publish-scoop release
 
 BIN_DIR := bin
 DIST_DIR := dist
+MAN_DIR := man
 
 # Build version: `<RELEASE>+<SHA> (<BUILD_CODE>)`, stamped into
 # internal/buildinfo.
-#   RELEASE    the last released version, from version.txt (arrives with
-#              m2.s4; without it the binary reads "dev")
+#   RELEASE    the last released version, from version.txt (only the release
+#              step rewrites it; see `make bump`)
 #   SHA        short HEAD commit, plus ".dirty" when `git status --porcelain`
 #              reports anything (untracked files included)
 #   BUILD_CODE commits reachable from HEAD (a shallow clone undercounts)
@@ -35,6 +36,27 @@ BUILDINFO_PKG := github.com/lolay/passbroker/internal/buildinfo
 LDFLAGS       := -X $(BUILDINFO_PKG).Version=$(RELEASE) \
                  -X $(BUILDINFO_PKG).Sha=$(SHA) \
                  -X $(BUILDINFO_PKG).BuildCode=$(BUILD_CODE)
+
+# Release builds (goreleaser) take these three values from the environment, so
+# goreleaser runs only through the targets below that pass them.
+# MAKE_LATEST is false only for a release older than the newest one.
+MAKE_LATEST ?= true
+RELEASE_ENV = RELEASE="$(RELEASE)" SHA="$(SHA)" BUILD_CODE="$(BUILD_CODE)" MAKE_LATEST="$(MAKE_LATEST)"
+
+# The man page is dated by the commit, not by the day it was built, so that
+# rebuilding a commit gives the same archives.
+MAN_DATE := $(shell TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%d 2>/dev/null)
+MAN_FILTER = $(if $(MAN_DATE),sed '1s/"[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}"/"$(MAN_DATE)"/',cat)
+
+# goreleaser; a runner without it installed passes the pinned `go run` form,
+# e.g. GORELEASER="go run github.com/goreleaser/goreleaser/v2@v2.20.7".
+GORELEASER ?= goreleaser
+
+# VERSION names the release (x.y.z, no v prefix) for the publish-* targets.
+VERSION ?=
+
+# LEVEL picks the bump for `make bump` (patch | minor | major).
+LEVEL ?=
 
 # MODE picks the triage profile for `make doctor` (default | release);
 # STRICT=1 makes its warnings fail.
@@ -50,10 +72,6 @@ confirm = @if [ -z "$($(1))" ]; then \
   printf 'Refusing to run "make %s": %s\nRe-run with %s=1.\n' "$@" "$(2)" "$(1)"; \
   exit 1; \
 fi
-
-# The release targets exist so the verb set is complete; their scripts arrive
-# with m2.s4. Until then they fail, never succeed silently.
-not_yet = @echo 'make $@: lands with m2.s4' >&2; exit 1
 
 ##@ Develop
 
@@ -92,8 +110,13 @@ ci: build lint test vuln ## Full pre-push gate: build, lint, test, vuln (what CI
 
 pre-commit: ci ## Local gate before committing or pushing (alias of ci)
 
-clean: ## Remove build artifacts (bin/, dist/)
-	rm -rf $(BIN_DIR) $(DIST_DIR)
+man: build ## Write the man page to man/man1/passbroker.1
+	@mkdir -p $(MAN_DIR)/man1
+	@set -o pipefail; $(BIN_DIR)/passbroker man | $(MAN_FILTER) > $(MAN_DIR)/man1/passbroker.1
+	@echo "wrote $(MAN_DIR)/man1/passbroker.1"
+
+clean: ## Remove build artifacts (bin/, dist/, the generated man page)
+	rm -rf $(BIN_DIR) $(DIST_DIR) $(MAN_DIR)/man1/passbroker.1
 
 ##@ GitHub
 
@@ -139,19 +162,36 @@ gh-runs-status: ## Show pass/skip/fail of the last completed run per workflow
 
 ##@ Release
 
-bump: ## Bump the version (LEVEL=patch|minor|major); lands with m2.s4
-	$(not_yet)
+bump: ## Bump version.txt and write CHANGELOG.md (LEVEL=patch|minor|major; DRY_RUN=1 previews)
+	@case "$(LEVEL)" in \
+	  patch|minor|major) ;; \
+	  *) echo "LEVEL must be patch, minor or major (make bump LEVEL=patch)" >&2; exit 1 ;; \
+	esac
+	@case "$(DRY_RUN)" in \
+	  ''|0|1) ;; \
+	  *) echo "DRY_RUN must be 1, 0 or empty, not '$(DRY_RUN)'" >&2; exit 1 ;; \
+	esac
+	python3 scripts/bump_version.py $(LEVEL)$(if $(filter 1,$(DRY_RUN)), --dry-run)
+
+snapshot: ## Build every archive and checksums.txt into dist/, publishing nothing
+	$(RELEASE_ENV) $(GORELEASER) release --snapshot --clean
+
+release-check: ## Validate .goreleaser.yaml and the changelog fragments
+	$(GORELEASER) check
+	python3 scripts/changelog.py check
 
 ##@ Danger
 
-publish-formula: ## Push the Homebrew formula (CONFIRM_PUBLISH_FORMULA=1); lands with m2.s4
+publish-formula: ## Push the Homebrew formula from dist/ (VERSION=x.y.z CONFIRM_PUBLISH_FORMULA=1)
 	$(call confirm,CONFIRM_PUBLISH_FORMULA,it commits to lolay/homebrew-tap)
-	$(not_yet)
+	@test -n "$(VERSION)" || { echo "VERSION=x.y.z required" >&2; exit 1; }
+	scripts/publish-formula.sh "$(VERSION)" $(DIST_DIR)
 
-publish-scoop: ## Push the Scoop manifest (CONFIRM_PUBLISH_SCOOP=1); lands with m2.s4
+publish-scoop: ## Push the Scoop manifest from dist/ (VERSION=x.y.z CONFIRM_PUBLISH_SCOOP=1)
 	$(call confirm,CONFIRM_PUBLISH_SCOOP,it commits to lolay/scoop-bucket)
-	$(not_yet)
+	@test -n "$(VERSION)" || { echo "VERSION=x.y.z required" >&2; exit 1; }
+	scripts/publish-scoop.sh "$(VERSION)" $(DIST_DIR)
 
-release: ## Publish the GitHub release (CONFIRM_RELEASE=1); lands with m2.s4
+release: ## Publish the GitHub release for the current tag (CONFIRM_RELEASE=1; needs GITHUB_TOKEN)
 	$(call confirm,CONFIRM_RELEASE,it publishes a GitHub release for the current tag)
-	$(not_yet)
+	$(RELEASE_ENV) $(GORELEASER) release --clean
