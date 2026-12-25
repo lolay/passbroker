@@ -60,6 +60,9 @@ type Person interface {
 	Deny(ctx context.Context, ask Ask) error
 	// RevokeSession revokes a session, as the person would from a phone.
 	RevokeSession(ctx context.Context, session Session) error
+	// RevokeSessionAsAdmin revokes a session as an Owner or Admin of the
+	// organization who isn't the person would.
+	RevokeSessionAsAdmin(ctx context.Context, session Session) error
 	// RevokeGrant revokes one provider of a session.
 	RevokeGrant(ctx context.Context, session Session, provider string) error
 

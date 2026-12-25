@@ -87,6 +87,21 @@ func TestControl_PlaysThePerson(t *testing.T) {
 	}
 }
 
+func TestControl_ChoosesWhoRevokes(t *testing.T) {
+	t.Parallel()
+	for body, by := range map[string]string{"": "PERSON", `{"by":"PERSON"}`: "PERSON", `{"by":"ADMIN"}`: "ADMIN"} {
+		t.Run(by+" "+body, func(t *testing.T) {
+			t.Parallel()
+			s := newServer(t, fakebroker.Options{})
+			m := started(t, s, "gcp")
+			events := m.watch("")
+			events.next()
+			require.Equal(t, 200, s.control(t, http.MethodPost, "sessions/brave-otter:revoke", body).status)
+			require.Equal(t, by, revokedData(t, events)["revokedBy"])
+		})
+	}
+}
+
 func TestControl_AWrongNumber(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, fakebroker.Options{})
@@ -125,6 +140,8 @@ func TestControl_Errors(t *testing.T) {
 		"a pending session":  {"POST", "sessions/brave-otter:revoke", "", 409},
 		"a session method":   {"POST", "sessions/brave-otter:end", "", 404},
 		"revoke body":        {"POST", "sessions/brave-otter:revoke", `{"from":"MCP"}`, 422},
+		"no such revoker":    {"POST", "sessions/brave-otter:revoke", `{"by":"OWNER"}`, 422},
+		"revoker type":       {"POST", "sessions/brave-otter:revoke", `{"by":1}`, 422},
 		"a grant method":     {"POST", "sessions/brave-otter/grants/gcp:remove", "", 404},
 		"a pending grant":    {"POST", "sessions/brave-otter/grants/gcp:revoke", "", 409},
 		"no such reason":     {"POST", "refusals", `{"reason":"BUSY"}`, 422},

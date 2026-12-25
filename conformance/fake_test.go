@@ -98,6 +98,10 @@ func (c control) RevokeSession(ctx context.Context, s conformance.Session) error
 	return c.do(ctx, http.MethodPost, "sessions/"+s.Name+":revoke", nil, nil)
 }
 
+func (c control) RevokeSessionAsAdmin(ctx context.Context, s conformance.Session) error {
+	return c.do(ctx, http.MethodPost, "sessions/"+s.Name+":revoke", map[string]string{"by": "ADMIN"}, nil)
+}
+
 func (c control) RevokeGrant(ctx context.Context, s conformance.Session, provider string) error {
 	return c.do(ctx, http.MethodPost, "sessions/"+s.Name+"/grants/"+provider+":revoke", nil, nil)
 }

@@ -749,19 +749,22 @@ says otherwise).
 
 It covers: every state transition in the diagram, the device-code errors, DPoP
 binding (a token replayed with a different key fails), idempotent `end`, one open
-ask, mint after revoke, confirm cleared after a revoke (and its `409` before one), the event stream's snapshot, heartbeat and `revoked`, the
-poll fallback's `304`, strict decoding (unknown member gives `422`), every
-problem slug above, and each refusal: a `START` that binds in a refused org ends at
-once with its `endReason`, operation 5 fails up front, a mixed ask declines the
-paused provider with `PAUSED_BY_ORG`, and a pause or suspend sends `revoked` with its
-reason, which operation 3 then carries too. The `Person` interface gains the hooks to cause them (suspend a member,
-pause a provider or every provider, suspend the org, each with its undo), and one
-to make a provider refuse to mint, for `provider-refused`. It also covers grant
-length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
-`maxGrantSeconds` fails `grant-too-long`, the same for a `LOCAL` session. And it
-covers both version refusals, the public routes (catalog, config, docs, OAuth
-metadata), and every response's headers and its schema in the OpenAPI document,
-each event's data included.
+ask, mint after revoke, confirm cleared after a revoke (and its `409` before one),
+the event stream's snapshot, heartbeat and `revoked` (by the person and by an admin,
+with no email address the session didn't already have), the poll fallback's `304`,
+strict decoding (unknown member gives `422`), every problem slug above, and each
+refusal: a `START` that binds in a refused org ends at once with its `endReason`,
+operation 5 fails up front, a mixed ask declines the paused provider with
+`PAUSED_BY_ORG`, and a pause or suspend sends `revoked` with its reason, which
+operation 3 then carries too. The `Person` interface revokes a session as the person
+or as an admin, and gains the hooks to cause them (suspend a member, pause a
+provider or every provider, suspend the org, each with its undo), and one to make a
+provider refuse to mint, for `provider-refused`. It also covers grant length: a
+`grant_seconds` past 129600 fails, an `ADD` past the session's `maxGrantSeconds`
+fails `grant-too-long`, the same for a `LOCAL` session. And it covers both version
+refusals, the public routes (catalog, config, docs, OAuth metadata), and every
+response's headers and its schema in the OpenAPI document, each event's data
+included.
 
 It doesn't cover an ask held open
 by a sign-up (`signupAskSeconds`), which `Person` has no way to start.

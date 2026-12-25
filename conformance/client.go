@@ -489,6 +489,11 @@ func (s *suite) revokeSession(t *testing.T, m *machine) {
 	require.NoError(t, s.target.Person.RevokeSession(t.Context(), m.named()), "Person.RevokeSession")
 }
 
+func (s *suite) revokeSessionAsAdmin(t *testing.T, m *machine) {
+	t.Helper()
+	require.NoError(t, s.target.Person.RevokeSessionAsAdmin(t.Context(), m.named()), "Person.RevokeSessionAsAdmin")
+}
+
 func (s *suite) revokeGrant(t *testing.T, m *machine, provider string) {
 	t.Helper()
 	require.NoError(t, s.target.Person.RevokeGrant(t.Context(), m.named(), provider), "Person.RevokeGrant")

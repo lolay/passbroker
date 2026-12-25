@@ -183,7 +183,9 @@ func (b *Broker) catchUp(s *session, now time.Time) {
 			case !s.endsAt().After(due):
 				b.finish(s, gen.SessionStateENDED, due)
 			case !s.revokeAt.IsZero() && !s.revokeAt.After(due):
-				b.revoke(s, due, "", gen.SessionRevokedEventRevokedFromPHONE)
+				b.revoke(s, due, "", Revocation{
+					By: gen.SessionRevokedEventRevokedByPERSON, From: gen.SessionRevokedEventRevokedFromPHONE,
+				})
 			}
 		}
 		b.publish(s)

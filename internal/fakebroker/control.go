@@ -197,10 +197,17 @@ func (b *Broker) controlSession(w http.ResponseWriter, r *http.Request) error {
 	if method != "revoke" {
 		return blankProblem(http.StatusNotFound, "a session takes :revoke")
 	}
-	if _, err := controlBody(w, r); err != nil {
+	members, err := controlBody(w, r, "by")
+	if err != nil {
 		return err
 	}
-	if err := b.RevokeSession(name, gen.SessionRevokedEventRevokedFromPHONE); err != nil {
+	var revocation Revocation
+	var errs []gen.ProblemError
+	optional(members, "by", &revocation.By, &errs)
+	if len(errs) > 0 {
+		return validationProblem(errs...)
+	}
+	if err := b.RevokeSession(name, revocation); err != nil {
 		return personProblem(err)
 	}
 	return b.writeSession(w, r, name)

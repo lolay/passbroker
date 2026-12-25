@@ -1,7 +1,9 @@
 package conformance
 
 import (
+	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -66,15 +68,29 @@ func (s *suite) events(t *testing.T) {
 	t.Run("revoked", func(t *testing.T) {
 		m := s.active(t)
 		e := m.watch(t, "")
-		e.snapshot(t)
+		before := e.snapshot(t)
 		s.revokeSession(t, m)
-		got := until[gen.SessionRevokedEvent](t, e, "revoked")
+		got := revoked(t, e, before)
 		require.Equal(t, gen.SessionStateREVOKED, got.Session.State)
 		require.Nil(t, got.Reason)
 		require.NotNil(t, got.RevokedBy)
+		require.Equal(t, gen.SessionRevokedEventRevokedByPERSON, *got.RevokedBy)
 		require.NotNil(t, got.RevokedFrom)
 		b, open := e.read(t)
 		require.False(t, open, "the stream closes: %v", b)
+	})
+
+	t.Run("revoked by an admin", func(t *testing.T) {
+		m := s.active(t)
+		e := m.watch(t, "")
+		before := e.snapshot(t)
+		s.revokeSessionAsAdmin(t, m)
+		got := revoked(t, e, before)
+		require.Equal(t, gen.SessionStateREVOKED, got.Session.State)
+		require.Nil(t, got.Reason)
+		require.NotNil(t, got.RevokedBy)
+		require.Equal(t, gen.SessionRevokedEventRevokedByADMIN, *got.RevokedBy)
+		require.Nil(t, got.RevokedFrom, "where an admin was isn't the machine's business")
 	})
 
 	t.Run("resumed from the last event seen", func(t *testing.T) {
@@ -90,6 +106,33 @@ func (s *suite) events(t *testing.T) {
 		require.Equal(t, gen.SessionStateACTIVE, event[gen.SessionChangedEvent](t, again, "session").Session.State)
 		require.Equal(t, p[1], event[gen.GrantChangedEvent](t, again, "grant").Grant.Provider, "what came after, not a snapshot")
 	})
+}
+
+// revoked is the next revoked event. It carries no email address beside its
+// session, and none in it that the session, as before, didn't have already.
+func revoked(t *testing.T, e *stream, before gen.Session) gen.SessionRevokedEvent {
+	t.Helper()
+	members := until[map[string]any](t, e, "revoked")
+	raw, err := json.Marshal(members)
+	require.NoError(t, err)
+	var got gen.SessionRevokedEvent
+	require.NoError(t, json.Unmarshal(raw, &got))
+
+	session := members["session"]
+	delete(members, "session")
+	require.Empty(t, emailsIn(t, members), "an email address beside the session: %s", raw)
+	require.Subset(t, emailsIn(t, before), emailsIn(t, session), "somebody else's email address: %s", raw)
+	return got
+}
+
+var emailAddress = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+`)
+
+// emailsIn is every email address anywhere in v's JSON.
+func emailsIn(t *testing.T, v any) []string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	return emailAddress.FindAllString(string(raw), -1)
 }
 
 // polling is the fallback when the stream can't be had: operation 3 with the

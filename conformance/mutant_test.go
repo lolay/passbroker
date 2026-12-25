@@ -249,6 +249,38 @@ func (s *silent) Write(p []byte) (int, error) {
 // Unwrap lets a flush reach the writer underneath.
 func (s *silent) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
+// rewritesEvents swaps text in the event stream.
+func rewritesEvents(from, to string) func(http.Handler, func()) http.Handler {
+	return func(next http.Handler, hit func()) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasSuffix(r.URL.Path, "/events") {
+				w = &rewritten{ResponseWriter: w, hit: hit, from: []byte(from), to: []byte(to)}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+type rewritten struct {
+	http.ResponseWriter
+	hit      func()
+	from, to []byte
+}
+
+func (w *rewritten) Write(p []byte) (int, error) {
+	if !bytes.Contains(p, w.from) {
+		return w.ResponseWriter.Write(p)
+	}
+	w.hit()
+	if _, err := w.ResponseWriter.Write(bytes.ReplaceAll(p, w.from, w.to)); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// Unwrap lets a flush reach the writer underneath.
+func (w *rewritten) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // ignoresSurprises takes an unknown member out before the broker can refuse it.
 func ignoresSurprises(r *http.Request) bool {
 	raw := body(r)
@@ -300,8 +332,8 @@ func unnumbered() func(http.Handler, func()) http.Handler {
 	})
 }
 
-// mutants are one for each area of the suite, one for its schema check, and one
-// for where a failure is reported.
+// mutants are one for each area of the suite, one for its schema check, one for
+// where a failure is reported, and one for an admin's revoke.
 func mutants() map[string]mutant {
 	return map[string]mutant{
 		"a browser isn't sent to the docs": {area: "Public", fails: "docs", wrap: onRequest(func(r *http.Request) bool {
@@ -333,6 +365,10 @@ func mutants() map[string]mutant {
 		"end isn't idempotent":         {area: "End", fails: "twice", wrap: endsOnce()},
 		"a confirmation isn't kept":    {area: "ConfirmCleared", fails: "after_a_grant_is_revoked", wrap: drop("clearedAt")},
 		"no heartbeat":                 {area: "Events", fails: "a_heartbeat", wrap: noHeartbeat},
+		"an admin's email reaches the machine": {
+			area: "Events", fails: "revoked_by_an_admin", says: "an email address beside the session",
+			wrap: rewritesEvents(`"revokedBy":"ADMIN"`, `"revokedBy":"ADMIN","revokedByEmail":"admin@example.com"`),
+		},
 		"an unknown member is dropped": {area: "StrictDecoding", fails: "an_unknown_member", wrap: onRequest(ignoresSurprises)},
 		"a long grant is cut short":    {area: "GrantLength", fails: "a_start_past_36_hours", wrap: onRequest(shortensQuietly)},
 		"no ETag match": {area: "Polling", wrap: onRequest(func(r *http.Request) bool {

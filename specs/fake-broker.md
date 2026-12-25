@@ -107,7 +107,7 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
    |---|---|
    | `POST /_fake/asks/{ask}:approve` | `{ask}` is the ask id (from `/_fake/state`) or, for a START, its user code; body `{number?, providers?, grantSeconds?, added?, account?}`; `account` plays the person the session binds to; on a pushed ask a wrong `number` denies as the real one would, and none at all means the right one |
    | `POST /_fake/asks/{ask}:deny` | settles `DENIED` |
-   | `POST /_fake/sessions/{name}:revoke` | `REVOKED`, as from the phone; sends the `revoked` event |
+   | `POST /_fake/sessions/{name}:revoke` | `REVOKED`; sends the `revoked` event. Body `{by?}`: `PERSON`, the default, is the session's person, from the phone; `ADMIN` is an Owner or Admin of the organization who isn't that person, and the event says nothing of where from |
    | `POST /_fake/sessions/{name}/grants/{provider}:revoke` | `REVOKED`, sends a `grant` event |
    | `POST /_fake/refusals` | body `{reason, organization?, account?, provider?}`: refuse from now on as session-v1.md "Refusals" says (`ORG_SUSPENDED`, `ORG_PAUSED`, `MEMBER_SUSPENDED`, or `PAUSED_BY_ORG` with a `provider`); a pause or member suspend also revokes what it covers, with the reason |
    | `DELETE /_fake/refusals` | lifts every refusal (unsuspend, resume) |
