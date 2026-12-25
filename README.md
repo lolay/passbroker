@@ -52,7 +52,7 @@ Signed in as alex@example.com in acme · session brave-otter (claude, lolay/agen
 ## Why passbroker?
 
 - **It's you, not a shared key.** Calls run with your own access and your name is in the
-  provider's audit log, for the time you approved and no longer.
+  provider's audit log, for the time you approved.
 - **Built for machines you've never seen.** Ephemeral cloud runners are the normal
   case, not the exception: no keychain, no browser, nobody at the terminal.
 - **You approve, the CLI never does.** Every grant is your act, on your phone, and

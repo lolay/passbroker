@@ -210,14 +210,18 @@ and can save a credential for a host. The CLI works there, with these difference
   `Authorization` header on a host the organization saved a credential for, so an
   approved `gcloud` can run as a service account. After it installs a hook, each adapter
   asks the provider who the caller is, where the provider has such a call, and compares
-  the answer with the grant's `identity`. A mismatch prints
+  the answer with the person the grant acts as, in that provider's own terms (AWS answers
+  with a role's ARN, not an email). The grant's `identity` is display only, so an adapter
+  that can't tell the two apart says nothing. A clear mismatch prints
   `[!] gcp: calls run as ci@acme.example, not alex@example.com; this environment's Agent
   Proxy replaces your credential`. The grant stays: clearing it wouldn't change who the
   calls run as. The check proves only the host it calls, so `start`, `add` and `doctor`
   also say once that the proxy may replace a credential on other hosts.
 - **`github` is declined on this machine**, with the reason `this environment's Agent
   Proxy removes GitHub tokens`, unless the platform already provides GitHub
-  (`platform-provided`).
+  (`platform-provided`). It's left out of the ask and the reason is printed here only:
+  session/v1's `local_declines` has no reason for it, so none is sent. If nothing else
+  was asked for, there's no ask and `start` or `add` exits `2`.
 - **The session starts unverified.** The session token there works only through the
   proxy, so no broker can verify it, and the CLI doesn't send it as an attestation.
 - **The event stream may not pass.** The proxy's docs rule out WebSockets and gRPC and
