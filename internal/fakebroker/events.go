@@ -23,6 +23,14 @@ func (b *Broker) watchSession(w http.ResponseWriter, r *http.Request) error {
 	sent, resumed := lastEventID(r, len(s.events))
 	snapshot := b.snapshot(s)
 	b.mu.Unlock()
+	if b.script.noStream { // not a byte, so the client falls back to polling
+		<-r.Context().Done()
+		panic(http.ErrAbortHandler)
+	}
+	var cutAt time.Time // when a scenario drops the connection
+	if after := b.script.dropStream; after > 0 {
+		cutAt = b.now().Add(after)
+	}
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
@@ -39,6 +47,9 @@ func (b *Broker) watchSession(w http.ResponseWriter, r *http.Request) error {
 	heartbeat, stop := b.clock.After(beat)
 	defer func() { stop() }()
 	for out.err == nil {
+		if !cutAt.IsZero() && !b.now().Before(cutAt) {
+			panic(http.ErrAbortHandler)
+		}
 		b.lock()
 		unsent := slices.Clone(s.events[sent:])
 		over, changed, due := s.over(), s.changed, s.nextDeadline()
@@ -50,6 +61,9 @@ func (b *Broker) watchSession(w http.ResponseWriter, r *http.Request) error {
 		out.done()
 		if over {
 			return nil
+		}
+		if !cutAt.IsZero() && (due.IsZero() || cutAt.Before(due)) {
+			due = cutAt
 		}
 		if b.sleep(r, heartbeat, changed, due) {
 			continue

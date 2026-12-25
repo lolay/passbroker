@@ -2,8 +2,8 @@
 
 Status: approved 2026-12-24 (the Owner's review). Owner: not needed. The document
 ([`openapi/session-v1.yaml`](../openapi/session-v1.yaml)), its Go types,
-`compat.yaml` and a fake broker that serves every operation are built;
-`conformance/` comes later in roadmap m3.
+`compat.yaml`, a fake broker that serves every operation and the conformance suite
+in `conformance/` are built.
 
 The one contract the open CLI speaks to a broker: start a session, wait for the
 person's answer, mint provider tokens inside the grant, ask for more, end. The
@@ -738,24 +738,49 @@ and aren't covered by this.
 ## Conformance suite
 
 `conformance/` (a top-level package, importable by the commercial repo, so a labeled
-exception to "everything in `internal/`") runs black-box over HTTP against a base URL.
-The person's side (approve, deny, revoke) isn't in this contract, so the suite
-takes a `Person` interface the target supplies: the fake implements it with its
-control API, the commercial repo with a test device key against its private
-API.
+exception to "everything in `internal/`") runs black-box over HTTP against a base URL:
+`conformance.Run(t, conformance.Target{...})`, each area a subtest. The person's side
+(approve, deny, revoke) isn't in this contract, so the suite takes a `Person`
+interface the target supplies: the fake implements it with its control API, the
+commercial repo with a test device key against its private API. The target also
+names the person's organization, a `login_hint` for them, and three providers they
+have connected and the organization allows (`gcp`, `github` and `azure` unless it
+says otherwise).
 
 It covers: every state transition in the diagram, the device-code errors, DPoP
 binding (a token replayed with a different key fails), idempotent `end`, one open
-ask, mint after revoke, confirm cleared after a revoke (and its `409` before one), the event stream's snapshot, heartbeat and `revoked`, the
-poll fallback's `304`, strict decoding (unknown member gives `422`), every
-problem slug above, and each refusal: a `START` that binds in a refused org ends at
-once with its `endReason`, operation 5 fails up front, a mixed ask declines the
-paused provider with `PAUSED_BY_ORG`, and a pause or suspend sends `revoked` with its
-reason, which operation 3 then carries too. The `Person` interface gains the hooks to cause them (suspend a member,
-pause a provider or every provider, suspend the org, each with its undo), and one
-to make a provider refuse to mint, for `provider-refused`. It also covers grant
-length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
-`maxGrantSeconds` fails `grant-too-long`, the same for a `LOCAL` session.
+ask, mint after revoke, confirm cleared after a revoke (and its `409` before one),
+the event stream's snapshot, heartbeat and `revoked` (by the person and by an admin,
+with no email address the session didn't already have), the poll fallback's `304`,
+strict decoding (unknown member gives `422`), every problem slug above, and each
+refusal: a `START` that binds in a refused org ends at once with its `endReason`,
+operation 5 fails up front, a mixed ask declines the paused provider with
+`PAUSED_BY_ORG`, and a pause or suspend sends `revoked` with its reason, which
+operation 3 then carries too. The `Person` interface revokes a session as the person
+or as an admin, and gains the hooks to cause each refusal (suspend a member, pause a
+provider or every provider, suspend the org, each with its undo), and one to make a
+provider refuse to mint, for `provider-refused`. It also covers grant length: a
+`grant_seconds` past 129600 fails, an `ADD` past the session's `maxGrantSeconds`
+fails `grant-too-long`, the same for a `LOCAL` session. And it covers both version
+refusals, the public routes (catalog, config, docs, OAuth metadata), and every
+response's headers and its schema in the OpenAPI document, each event's data
+included.
+
+It doesn't cover an ask held open
+by a sign-up (`signupAskSeconds`), which `Person` has no way to start.
+
+**Time.** A target whose time can be moved supplies a `Clock`; the suite then signs
+its proofs with that time and moves it instead of waiting. The fake's is its
+`--fake-clock` control. Without one the suite waits for real, and skips, saying so, a
+case that would wait longer than `MaxWait` (a minute): an ask's expiry and an access
+token's need 5 and 10 minutes with today's config. A broker passes when it runs with
+a `Clock`, or a `MaxWait` long enough, so that nothing is skipped.
+
+**Running it elsewhere.** The suite changes what the person and the organization can
+do and undoes it, so it runs against an organization nothing else is using, one case
+at a time. In this repo `make ci` runs it against the fake, on a `Clock`, asking for
+nonces, and on the wall clock, and then against a fake broken in one way per area,
+from outside, which it must fail.
 
 ## Open questions
 

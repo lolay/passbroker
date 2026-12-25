@@ -1,8 +1,8 @@
 # Roadmap
 
 Status: approved 2026-12-24 (the Owner's review). m1 is done; m2's code is built (s1,
-s2 and s3 are done; s4 is built, not yet released), and m3 is being built (s1 and s2
-are done, s3 and s4 are not). Owner: not needed.
+s2 and s3 are done; s4 is built, not yet released). m3's steps (s1 to s4) are done;
+`v0.2.0`, its tag, isn't cut yet. Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -209,13 +209,13 @@ strict decoding, an injected `Clock`; the person's side as methods and the refus
 version check (`Passbroker-Contract`, `cli-too-old`) from `compat.yaml`. Check:
 handler tests per operation.
 
-#### ⬜ s3 - Playing the person
+#### ✅ s3 - Playing the person
 
 The control API, scenarios and the `/approve` HTML page from
 [fake-broker.md](fake-broker.md); `cmd/fakebroker`'s flags; `make fake-run` ([cli.md](cli.md) "Makefile"). Check: the
 full F1 flow by hand with `curl` and a browser, recorded in the PR.
 
-#### ⬜ s4 - Conformance suite
+#### ✅ s4 - Conformance suite
 
 `conformance/` with the `Person` interface, run against the fake in CI. Check:
 every case in session-v1.md "Conformance suite" present and passing; a deliberately

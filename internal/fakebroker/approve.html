@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approve · fake broker</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 32rem; padding: 1rem; }
+.banner { background: #b45309; color: #fff; font-weight: 600; padding: .5rem .75rem; border-radius: .25rem; }
+.error { border-left: .25rem solid #dc2626; padding-left: .75rem; }
+.note, .disabled { opacity: .65; }
+dt { font-weight: 600; }
+dd { margin: 0 0 .25rem; overflow-wrap: anywhere; }
+fieldset { margin: 0 0 1rem; border: 1px solid currentColor; border-radius: .25rem; }
+label { display: block; }
+input[type=text], select, button { font: inherit; padding: .35rem .5rem; }
+button { min-width: 7rem; margin-right: .5rem; }
+.numbers label { display: inline-block; margin-right: 1.5rem; font-size: 1.5rem; }
+</style>
+</head>
+<body>
+<p class="banner">fake broker: no real approval</p>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{- with .Ask}}
+<h1>{{if .Code}}{{.Code}}{{else}}{{.Ask.Kind}}{{end}} · {{.Session.Name}}</h1>
+{{- if .Session.Sample}}
+<p><strong>Sample: grants nothing</strong></p>
+{{- end}}
+<dl>
+<dt>Where it runs</dt>
+<dd>{{.Session.Source.Platform}}{{with .Session.Source.Repository}} · {{.}}{{end}}{{with .Session.Source.Ref}} · {{.}}{{end}}{{with .Session.Source.Commit}} · {{.}}{{end}}</dd>
+<dd>{{.Session.Source.Host}} ({{.Session.Source.Os}}/{{.Session.Source.Arch}}), passbroker {{.Session.Source.CliVersion}}</dd>
+<dd class="note">{{if .Session.Attested}}Attested.{{else}}As the machine reports it.{{end}}</dd>
+<dt>Ask</dt>
+<dd>{{.Ask.Kind}}, {{.Ask.State}}{{with .Organization}} in {{.}}{{end}}</dd>
+{{- if .Open}}
+<dd class="note">Expires at {{until .Ask}}</dd>
+{{- end}}
+</dl>
+{{- if and .Open .Accounts}}
+<form method="get" action="/approve">
+<input type="hidden" name="{{if .ByCode}}code{{else}}ask{{end}}" value="{{.Ref}}">
+<label>Signed in as
+<select name="account">
+{{- $who := .Account}}
+{{- range .Accounts}}
+<option value="{{.AccountID}}"{{if eq .AccountID $who.AccountID}} selected{{end}}>{{.Email}}</option>
+{{- end}}
+</select>
+</label>
+<button type="submit">Switch account</button>
+</form>
+{{- else if .Account}}
+<p>Signed in as {{.Account.Email}}</p>
+{{- end}}
+{{- if and .SignUp .CanAnswer}}
+<form method="post" action="/approve">
+<input type="hidden" name="ask" value="{{.Ref}}">
+<input type="hidden" name="account" value="{{.Account.AccountID}}">
+<h2>Create your account</h2>
+<p>You have no Passbroker account yet. The fake signs you up with one button.</p>
+<button type="submit" name="action" value="signup">Create account</button>
+</form>
+{{- else if and .Open .CanAnswer}}
+<form method="post" action="/approve">
+<input type="hidden" name="ask" value="{{.Ref}}">
+<input type="hidden" name="account" value="{{.Account.AccountID}}">
+{{- if not .Session.Sample}}
+<fieldset>
+<legend>Providers</legend>
+{{- range .Providers}}
+<label{{if .Disabled}} class="disabled"{{end}}><input type="checkbox" name="provider" value="{{.ID}}"{{if .Disabled}} disabled{{else}} checked{{end}}> {{.Name}} ({{.ID}}) <span class="note">{{.Note}}</span></label>
+{{- end}}
+{{- range .Declined}}
+<label class="disabled"><input type="checkbox" disabled> {{.Name}} ({{.ID}}) <span class="note">{{.Note}}</span></label>
+{{- end}}
+</fieldset>
+{{- if .Addable}}
+<fieldset>
+<legend>Also add</legend>
+{{- range .Addable}}
+<label><input type="checkbox" name="add" value="{{.ID}}"> {{.Name}} ({{.ID}})</label>
+{{- end}}
+</fieldset>
+{{- end}}
+<p><label>Grant
+<select name="grant">
+<option value="">As asked</option>
+{{- range .Grants}}
+<option value="{{.Value}}">{{.Label}}</option>
+{{- end}}
+</select>
+</label></p>
+{{- end}}
+{{- if .Numbers}}
+<fieldset class="numbers">
+<legend>Pick the number the terminal shows</legend>
+{{- range .Numbers}}
+<label><input type="radio" name="number" value="{{.}}" required> {{.}}</label>
+{{- end}}
+</fieldset>
+{{- end}}
+<button type="submit" name="action" value="approve">Approve</button>
+<button type="submit" name="action" value="deny" formnovalidate>Deny</button>
+</form>
+{{- else if not .Open}}
+{{- with .Ask.EndReason}}
+<p>Why: <strong>{{.}}</strong></p>
+{{- end}}
+{{- with .Ask.HelpURL}}
+<p><a href="{{.}}" rel="noreferrer">{{.}}</a></p>
+{{- end}}
+<ul>
+{{- range .Ask.Results}}
+<li>{{.Provider}}: {{.Result}}{{with .Reason}} ({{.}}){{end}}</li>
+{{- end}}
+</ul>
+<p>Go back to the terminal. <a href="/approve">Enter another code</a></p>
+{{- end}}
+{{- else}}
+<h1>Approve a session</h1>
+<form method="get" action="/approve">
+<label>Code <input type="text" name="code" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" required></label>
+<p><button type="submit">Continue</button></p>
+</form>
+{{- with .Requests}}
+<h2>Sent to a phone</h2>
+<ul>
+{{- range .}}
+<li><a href="/approve?ask={{.ID}}">{{.Kind}} from {{.Session}}</a> to {{.Email}}</li>
+{{- end}}
+</ul>
+{{- end}}
+{{- end}}
+</body>
+</html>

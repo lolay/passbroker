@@ -14,7 +14,7 @@ SHELL := bash
 
 .PHONY: help init doctor build lint format test vuln ci pre-commit clean \
         generate generate-check openapi-lint openapi-compat openapi-breaking \
-        gh-runs-list gh-runs-watch gh-runs-status bump man snapshot \
+        fake-run gh-runs-list gh-runs-watch gh-runs-status bump man snapshot \
         release-check publish-formula publish-scoop release
 
 BIN_DIR := bin
@@ -75,6 +75,9 @@ LEVEL ?=
 # STRICT=1 makes its warnings fail.
 MODE ?= default
 STRICT ?=
+
+# Flags for `make fake-run`, such as FAKE_ARGS="--listen 0.0.0.0:8787 --tls".
+FAKE_ARGS ?=
 
 # Maximum recent runs to fetch for the gh-runs-* targets.
 GH_LIMIT ?= 50
@@ -151,6 +154,11 @@ openapi-breaking: ## Fail on a change that breaks the last release tag (oasdiff)
 # Installs exactly what package-lock.json pins, again when either file changes.
 $(NPM_STAMP): package.json package-lock.json
 	npm ci --include=dev --ignore-scripts --no-fund --no-audit
+
+##@ Fake broker
+
+fake-run: build ## Serve the fake broker on 127.0.0.1:8787 (FAKE_ARGS="--scenario ...")
+	$(BIN_DIR)/fakebroker $(FAKE_ARGS)
 
 ##@ GitHub
 

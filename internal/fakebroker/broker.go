@@ -59,6 +59,11 @@ type Options struct {
 	// Refusals hold from the start, as Refuse makes them.
 	Refusals []Refusal
 
+	// Scenarios are how the broker answers and misbehaves without being told,
+	// each written as the binary's --scenario takes it (specs/fake-broker.md).
+	// None is `manual`.
+	Scenarios []string
+
 	// TokenTTL is how long a useless provider token lasts, 2 minutes when zero.
 	TokenTTL time.Duration
 
@@ -93,6 +98,9 @@ type Broker struct {
 	docs       docs
 	compat     compat
 	origins    []string
+	script     script
+	// crossOrigin keeps a web page from playing the person.
+	crossOrigin *http.CrossOriginProtection
 
 	// What follows is guarded by mu.
 	deviceCodes   map[digest]*ask // removed once redeemed
@@ -119,7 +127,12 @@ func New(opts Options) (*Broker, error) {
 	if err != nil {
 		return nil, err
 	}
+	played, err := readScenarios(opts.Scenarios)
+	if err != nil {
+		return nil, err
+	}
 	b := &Broker{
+		script: played, crossOrigin: http.NewCrossOriginProtection(),
 		clock: opts.Clock, tokens: opts.Tokens, logger: opts.Logger,
 		ids: &ids{random: opts.Random}, requestIDs: &ids{random: rand.Reader}, docs: pages, compat: versions,
 		deviceCodes: map[digest]*ask{}, accessTokens: map[digest]*accessToken{},
@@ -178,6 +191,9 @@ func New(opts Options) (*Broker, error) {
 		b.proofs.nonceSecret = b.ids.bytes(32)
 	}
 	b.mux = b.routes()
+	if err := b.play(); err != nil {
+		return nil, err
+	}
 	return b, nil
 }
 

@@ -17,6 +17,7 @@ graph LR
     lint --> openapi-lint
     lint --> openapi-compat
     lint --> generate-check
+    fake-run --> build
     pre-commit -.-> ci
     man --> build
     snapshot -.-> man
@@ -49,7 +50,7 @@ Solid arrows are prerequisites, run in order. The dotted arrows are an alias
 | `build` | `go build -ldflags "-X ..." -o bin/ ./cmd/...`, stamped with the build version (below) |
 | `lint` | `openapi-lint`, `openapi-compat` and `generate-check` (below), then `golangci-lint fmt --diff`, `go mod tidy -diff`, `go vet`, `golangci-lint run`; writes nothing in the tree |
 | `format` | `golangci-lint fmt` (gofmt, goimports) and `go mod tidy` |
-| `test` | `go test -race -cover ./...` (the race detector needs a C compiler) |
+| `test` | `go test -race -cover ./...` (the race detector needs a C compiler), the [conformance suite](./specs/session-v1.md#conformance-suite) against the fake broker included, which waits on real time for about a minute |
 | `vuln` | `govulncheck ./...`; a vulnerability the code calls fails it. Reads <https://vuln.go.dev> |
 | `ci` | `build`, `lint`, `test`, `vuln`, `openapi-breaking`: the full pre-push gate |
 | `pre-commit` | Alias of `ci` |
@@ -68,6 +69,12 @@ Solid arrows are prerequisites, run in order. The dotted arrows are an alias
 | `openapi-lint` | `redocly lint` with [`redocly.yaml`](./redocly.yaml): the `recommended-strict` rules, warnings failing |
 | `openapi-compat` | [`scripts/check-compat.sh`](./scripts/check-compat.sh): [`compat.yaml`](./compat.yaml)'s `contract` equals the document's `info.version`, and both values are `MAJOR.MINOR.PATCH` |
 | `openapi-breaking` | [`scripts/check-breaking.sh`](./scripts/check-breaking.sh): `oasdiff breaking` against the highest `vMAJOR.MINOR.PATCH` tag that `HEAD` contains and that has the document; passes while there is none. Levels in `openapi/oasdiff-severity.txt`. A shallow clone fails it in CI and warns elsewhere |
+
+### Fake broker
+
+| Target | Description |
+|--------|-------------|
+| `fake-run` | `build`, then serve [the fake broker](./specs/fake-broker.md) on `127.0.0.1:8787` until Ctrl-C. `FAKE_ARGS` passes its flags through, such as `FAKE_ARGS="--scenario approve-after=3s"` or `FAKE_ARGS="--listen 0.0.0.0:8787 --tls"`; `bin/fakebroker --help` lists them |
 
 ### GitHub
 
