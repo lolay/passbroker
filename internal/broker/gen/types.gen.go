@@ -1518,7 +1518,7 @@ type SessionRevokedEvent struct {
 	// RevokedBy Who revoked, by role and never by name or email. `PERSON` is the session's own person; `ADMIN` is an Owner or Admin of the organization who isn't that person. Left out when an organization action (a pause, a suspension) caused the revoke.
 	RevokedBy *SessionRevokedEventRevokedBy `json:"revokedBy,omitempty"`
 
-	// RevokedFrom The client the session's own person revoked from. Sent only when `revokedBy` is `PERSON`.
+	// RevokedFrom The client the session's own person revoked from. Always sent when `revokedBy` is `PERSON`, and never otherwise.
 	RevokedFrom *SessionRevokedEventRevokedFrom `json:"revokedFrom,omitempty"`
 
 	// Session One agent session on one machine, approved by one person, in one organization.
@@ -1529,7 +1529,7 @@ type SessionRevokedEvent struct {
 // SessionRevokedEventRevokedBy Who revoked, by role and never by name or email. `PERSON` is the session's own person; `ADMIN` is an Owner or Admin of the organization who isn't that person. Left out when an organization action (a pause, a suspension) caused the revoke.
 type SessionRevokedEventRevokedBy string
 
-// SessionRevokedEventRevokedFrom The client the session's own person revoked from. Sent only when `revokedBy` is `PERSON`.
+// SessionRevokedEventRevokedFrom The client the session's own person revoked from. Always sent when `revokedBy` is `PERSON`, and never otherwise.
 type SessionRevokedEventRevokedFrom string
 
 // SessionRevokedEventType defines model for SessionRevokedEvent.Type.

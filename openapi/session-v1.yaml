@@ -1662,8 +1662,8 @@ components:
           enum: [PHONE, CONSOLE, MCP]
           readOnly: true
           description: >-
-            The client the session's own person revoked from. Sent only when
-            `revokedBy` is `PERSON`.
+            The client the session's own person revoked from. Always sent when
+            `revokedBy` is `PERSON`, and never otherwise.
 
     # --- Requests --------------------------------------------------------------
 
