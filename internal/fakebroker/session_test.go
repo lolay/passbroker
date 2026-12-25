@@ -47,7 +47,7 @@ func TestGetSession_StillAnswersWhenOver(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, fakebroker.Options{})
 	m := started(t, s, "gcp")
-	require.NoError(t, s.RevokeSession("brave-otter", gen.SessionRevokedEventRevokedFromCONSOLE))
+	require.NoError(t, s.RevokeSession("brave-otter", fakebroker.Revocation{From: gen.SessionRevokedEventRevokedFromCONSOLE}))
 	got := m.session()
 	require.Equal(t, gen.SessionStateREVOKED, got.State)
 	require.Equal(t, epoch, *got.EndedAt)
@@ -80,7 +80,7 @@ func TestSession_EndsWithItsLastGrant(t *testing.T) {
 	s.clock.Advance(time.Hour)
 	require.Equal(t, gen.SessionStateENDED, now().State)
 	require.Equal(t, epoch.Add(30*time.Minute), *now().EndedAt, "when it was due, not when it was seen")
-	require.ErrorIs(t, s.RevokeSession("brave-otter", gen.SessionRevokedEventRevokedFromMCP), fakebroker.ErrSettled)
+	require.ErrorIs(t, s.RevokeSession("brave-otter", fakebroker.Revocation{From: gen.SessionRevokedEventRevokedFromMCP}), fakebroker.ErrSettled)
 }
 
 func TestSession_AThirtySixHourGrant(t *testing.T) {
@@ -314,7 +314,7 @@ func TestGetAsk_LongPoll(t *testing.T) {
 	ask = m.ask(`{"kind":"ADD","providers":[{"provider":"github","grantSeconds":60}]}`)
 	path = sessionPath + "/asks/" + ask.ID.String()
 	cancelled := wait("?waitSeconds=30", func() {
-		require.NoError(t, s.RevokeSession("brave-otter", gen.SessionRevokedEventRevokedFromPHONE))
+		require.NoError(t, s.RevokeSession("brave-otter", fakebroker.Revocation{From: gen.SessionRevokedEventRevokedFromPHONE}))
 	})
 	require.Equal(t, gen.AskStateCANCELLED, cancelled.State, "and it answers though the session is over")
 }
@@ -499,7 +499,7 @@ func TestEndSession(t *testing.T) {
 	revoked := started(t, s, "gcp")
 	revoked.ask(`{"kind":"ADD","providers":[{"provider":"aws","grantSeconds":60}]}`)
 	name := revoked.session().Name
-	require.NoError(t, s.RevokeSession(name, gen.SessionRevokedEventRevokedFromPHONE))
+	require.NoError(t, s.RevokeSession(name, fakebroker.Revocation{From: gen.SessionRevokedEventRevokedFromPHONE}))
 	got := read[gen.SessionEnvelope](revoked.call(http.MethodPost, sessionPath+":end", ""), http.StatusOK).Data
 	require.Equal(t, gen.SessionStateREVOKED, got.State)
 	require.Equal(t, gen.AskStateCANCELLED, s.Sessions()[1].Asks[1].State)
@@ -544,7 +544,7 @@ func TestConfirmCleared(t *testing.T) {
 		s.clock.Advance(time.Minute)
 	}
 
-	require.NoError(t, s.RevokeSession("brave-otter", gen.SessionRevokedEventRevokedFromPHONE))
+	require.NoError(t, s.RevokeSession("brave-otter", fakebroker.Revocation{From: gen.SessionRevokedEventRevokedFromPHONE}))
 	s.clock.Advance(time.Hour) // an expired token is fine
 	got := read[gen.SessionEnvelope](confirm(``), http.StatusOK).Data
 	require.Equal(t, s.clock.Now(), *got.ClearedAt)

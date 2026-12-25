@@ -1,7 +1,11 @@
 # passbroker CLI
 
-Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Nothing is built
-yet: the commands arrive from roadmap m2.
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far
+(roadmap m2): the release pipeline ([releasing.md](releasing.md), not yet
+released), and the root command with `--help`, `--version`, `--quiet`, `--no-color`,
+`help`, `completion` and `man`. `status`, `start`, `add`, `extend`, `end`, `token`,
+`config` and `serve` are stubs until m4: they take any arguments, and any flags
+after the command name, and exit `3` with `not built yet`. Everything else below is planned.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the
 person's identity at each provider for a short, approved, revocable grant. It speaks
@@ -373,8 +377,17 @@ and the log), clears every hook within a second of the event and confirms that t
 the broker, which turns the person's Revoking into Revoked:
 
 ```text
-✗ access revoked by alex@example.com from the Passbroker app · gcp, aws cleared
+✗ access revoked by you from the Passbroker app · gcp, aws cleared
 ```
+
+When an Owner or Admin of the organization revoked someone else's session:
+
+```text
+✗ access revoked by an admin of acme · gcp, aws cleared
+```
+
+The line names a role, never an email: who it was stays in the organization's audit
+log, not on the machine ([session-v1.md](session-v1.md) Q16).
 
 The next `gcloud` call fails with the tool's own "no credentials" error; the
 `PostToolUse` hook then suggests `passbroker start`.
@@ -433,7 +446,7 @@ a reason (F6), so the session's terminal says why access stopped.
 | `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml`, a grant past the maximum (decided 2026-12-21, matching triage), a CLI older than the broker accepts (`cli-too-old`) | all |
 | `4` | `doctor` found a failure (`[✗]`); warnings alone exit `0` | `doctor` |
 | `5` | Refused: the broker won't accept asks for this reason (an organization or member refusal, or every provider asked for paused; F8). Retrying won't help; tell the person (decided 2026-12-10) | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
-| `130` | Interrupted | all |
+| `130` | Interrupted (Ctrl-C or `SIGTERM`) | all |
 
 `--json` doesn't change the code.
 
@@ -465,7 +478,10 @@ a reason (F6), so the session's terminal says why access stopped.
   from (Language). Never a token; it goes through `redact` like every other line.
 - **Version**: `passbroker 0.3.1+abc1234 (412)`, baked by `-ldflags -X`
   (ghx's `buildinfo`).
-- **Errors name the fix**: `gcp not granted; run passbroker add gcp`.
+- **Errors name the fix**: `gcp not granted; run passbroker add gcp`. An error is
+  plain lines on stderr, never a styled block. A bad command line ends with `run
+  passbroker <command> --help for usage`, and an unknown help topic with `run
+  passbroker help`.
 - **Redaction**: every error and log line goes through a `redact` package (ghx's,
   copied); no token is ever printed except by `token`.
 
@@ -645,7 +661,8 @@ The plugin lives in this repo, which is its own marketplace
 
 ## Distribution
 
-Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx/blob/main/specs/releasing.md)):
+ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx/blob/main/specs/releasing.md)),
+as [releasing.md](releasing.md) describes it:
 
 - `version.txt` holds the last release; `.changelog/` fragments; a `Release`
   workflow (`workflow_dispatch`, `level`) bumps, tags and pushes with
@@ -653,11 +670,12 @@ Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx
   `scripts/publish-formula.sh` into `lolay/homebrew-tap` (`Formula/passbroker.rb`)
   and `scripts/publish-scoop.sh` into `lolay/scoop-bucket` (`bucket/passbroker.json`),
   each with its own fine-grained token (`HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN`),
-  remote pushes last.
+  remote pushes last. `Publish` then installs from both on macOS and Windows runners
+  and checks `passbroker --version`.
 - GoReleaser v2: darwin, linux, windows × amd64, arm64, `CGO_ENABLED=0`,
   `-trimpath`; `tar.gz` (zip on Windows) with the binary, the man pages for every
-  locale (`man/<locale>/man1/`, installed by the Homebrew formula and the `.deb` under
-  `share/man/<locale>/man1`), `LICENSE`,
+  locale (English in `man/man1/`, the others in `man/<locale>/man1/`, installed by
+  the Homebrew formula and the `.deb` under `share/man/`), `LICENSE`,
   `README.md`; `checksums.txt`; GitHub Releases on `lolay/passbroker`.
 - Install: `brew install lolay/tap/passbroker`, `scoop bucket add lolay
   https://github.com/lolay/scoop-bucket` then `scoop install lolay/passbroker`,
@@ -692,6 +710,8 @@ does something the core verb can't:
 | `generate` | writes the session/v1 Go types (`internal/broker/gen`) from [`openapi/session-v1.yaml`](../openapi/session-v1.yaml), in the `##@ Contract` section |
 | `generate-check`, `openapi-lint`, `openapi-compat` | the types are current, the document lints clean, `compat.yaml` matches its version; part of `lint` |
 | `openapi-breaking` | `oasdiff breaking` against the last release tag, part of `ci` |
+| `man` | `build`, then writes `man/man1/passbroker.1`, dated by the commit |
+| `snapshot`, `release-check` | goreleaser's dry run into `dist/`, and its config check with the changelog fragments' ([releasing.md](releasing.md)) |
 | `fake-run` | `build`, then serves the fake on `127.0.0.1:8787` with `FAKE_ARGS`, in its own `##@ Fake broker` section ([fake-broker.md](fake-broker.md)) |
 
 No per-binary build or test targets: it's one Go module, both binaries compile

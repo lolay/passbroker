@@ -1,8 +1,8 @@
 # Roadmap
 
-Status: approved 2026-12-24 (the Owner's review). m1 is done; m2 is being built (s1
-and s2 are done, s3 and s4 are not). m3's steps (s1 to s4) are done; `v0.2.0`, its
-tag, isn't cut yet. Owner: not needed.
+Status: approved 2026-12-24 (the Owner's review). m1 is done; m2's code is built (s1,
+s2 and s3 are done; s4 is built, not yet released). m3's steps (s1 to s4) are done;
+`v0.2.0`, its tag, isn't cut yet. Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -161,7 +161,7 @@ Makefile with the standard verbs (`help`, `init`, `doctor`, `build`, `lint`,
 (triage's set with gosec), `govulncheck`, `ci.yml` on pull requests (drafts
 included) running `make ci` and `make doctor STRICT=1`. Check: green CI on the PR.
 
-#### ⬜ s3 - Root command
+#### ✅ s3 - Root command
 
 cobra + fang root with `--version`/`-v` (`passbroker 0.1.0+abc1234 (12)`), `help`,
 `completion`, `man`, `--quiet`, `--no-color`; every m4 command present as a stub
@@ -179,6 +179,10 @@ and `publish.yml`, `specs/releasing.md`. The Owner adds `RELEASE_TAG_PAT`,
 `level=minor`. Rows for passbroker in the tap's and bucket's READMEs. Runs beside
 m3 onward, not before it. Check: `v0.1.0` installs from all three channels and
 `passbroker --version` matches.
+
+Built, not yet released: the files are in and a snapshot builds all six targets
+([releasing.md](releasing.md)). The check waits for the three secrets and the
+dispatch; the README rows go in with them.
 
 ### ⬜ m3 - Contract and fake broker
 

@@ -151,7 +151,7 @@ func (b *Broker) Refuse(r Refusal) error {
 		if s.state == gen.SessionStateACTIVE {
 			switch r.Reason {
 			case gen.RefusalReasonORGPAUSED, gen.RefusalReasonMEMBERSUSPENDED:
-				b.revoke(s, now, gen.SessionRevokeReason(r.Reason), "")
+				b.revoke(s, now, gen.SessionRevokeReason(r.Reason), Revocation{})
 			case gen.RefusalReasonPAUSEDBYORG:
 				if s.granted(r.Provider) {
 					b.revokeGrant(s, s.grant(r.Provider), r.Reason)
@@ -173,9 +173,9 @@ func (b *Broker) LiftRefusals() {
 	}
 }
 
-// revoke ends an ACTIVE session with a revoked event. reason is set when an
-// organization action did it, and from when a person did.
-func (b *Broker) revoke(s *session, at time.Time, reason gen.SessionRevokeReason, from gen.SessionRevokedEventRevokedFrom) {
+// revoke ends an ACTIVE session with a revoked event. An organization action
+// gives a reason and a zero r; a person or an admin gives r and no reason.
+func (b *Broker) revoke(s *session, at time.Time, reason gen.SessionRevokeReason, r Revocation) {
 	for _, g := range s.grants {
 		if g.State == gen.GrantStateGRANTED {
 			markRevoked(g, gen.RefusalReason(reason))
@@ -190,8 +190,11 @@ func (b *Broker) revoke(s *session, at time.Time, reason gen.SessionRevokeReason
 		Type: gen.SessionRevokedEventTypeRevoked, Session: view,
 		Reason: view.RevokedReason, HelpURL: view.HelpURL,
 	}
-	if from != "" {
-		e.RevokedBy, e.RevokedFrom = &s.person.Email, &from
+	if r.By != "" {
+		e.RevokedBy = &r.By
+	}
+	if r.By == gen.SessionRevokedEventRevokedByPERSON {
+		e.RevokedFrom = &r.From
 	}
 	b.emit(s, string(gen.SessionRevokedEventTypeRevoked), e)
 }

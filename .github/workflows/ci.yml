@@ -1,6 +1,7 @@
-# CI gate for pull requests, drafts included. The `ci` job runs `make ci` and
-# `make doctor STRICT=1` on the Go pinned in .go-version, with every commit and tag
-# fetched so the contract is compared with the last release; the `floor` job builds
+# CI gate for pull requests, drafts included. The `ci` job runs `make ci`,
+# `make doctor STRICT=1` and `make release-check` on the Go pinned in
+# .go-version, with every commit and tag fetched so the contract is compared with
+# the last release; the `floor` job builds
 # and tests on the oldest Go the module supports, the go line in go.mod.
 name: ci
 
@@ -38,7 +39,8 @@ jobs:
           node-version: 24
           cache: npm
 
-      # For the doctor only; nothing here releases.
+      # For the doctor and release-check only; nothing here releases. The
+      # version must equal the one in publish.yml's release job.
       - name: Install goreleaser
         uses: goreleaser/goreleaser-action@v7
         with:
@@ -52,8 +54,16 @@ jobs:
       - name: make doctor
         run: make doctor STRICT=1
 
+      - name: make release-check
+        run: make release-check
+
       - name: make ci
         run: make ci
+
+      # Every release target, so a break on one is found here and not after the
+      # tag is pushed. Publishes nothing.
+      - name: make snapshot
+        run: make snapshot
 
   floor:
     name: build, test (oldest supported Go)

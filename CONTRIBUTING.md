@@ -18,7 +18,8 @@ the one we build and test with, and the `go` line in [`go.mod`](./go.mod) is the
 oldest that builds passbroker. Node (22.13 or later, with npm 10 or later) runs
 one build tool, the OpenAPI linter pinned in [`package.json`](./package.json). The
 Go linter, the code generator and the vulnerability scanner come with the module,
-and `make` fetches the rest.
+and `make` fetches the rest. The release targets also need
+[goreleaser](https://goreleaser.com) and Python 3.
 
 ```sh
 git clone https://github.com/lolay/passbroker.git
@@ -46,8 +47,8 @@ make ci        # everything CI runs: run it before you push
 make fake-run  # serve the fake broker on 127.0.0.1:8787
 ```
 
-CI runs `make ci` and `make doctor STRICT=1` on every pull request, and builds and
-tests on the oldest supported Go.
+CI runs `make ci`, `make doctor STRICT=1` and `make release-check` on every pull
+request, and builds and tests on the oldest supported Go.
 
 ## Design first
 
@@ -64,8 +65,13 @@ session/v1 always starts here, in
 - Match the surrounding code, keep functions small, and wrap errors with context
   (`fmt.Errorf("...: %w", err)`).
 - New behavior needs tests, beside the code as `_test.go` files.
+- The files in `internal/cli/testdata/` hold the CLI's output. After a change that
+  is meant to alter it, rewrite them with `go test ./internal/cli -update` and read
+  the diff.
 - Tests never touch the network or your real home directory.
 - Keep it cross-platform: build paths with `filepath`.
+- A user-visible change adds a changelog fragment in
+  [`.changelog/`](./.changelog/README.md); don't edit `CHANGELOG.md`.
 
 ## Commits and pull requests
 
@@ -76,3 +82,6 @@ session/v1 always starts here, in
 - Pull requests are **squash-merged**, with the title and description as the
   commit message on `main`.
 - Agent contributors: see [`AGENTS.md`](./AGENTS.md).
+
+Maintainers cut releases with the Release workflow: see
+[`specs/releasing.md`](./specs/releasing.md).

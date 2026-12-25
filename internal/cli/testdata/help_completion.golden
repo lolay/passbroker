@@ -1,0 +1,22 @@
+
+  Generate the autocompletion script for passbroker for the specified shell.                        
+  See each sub-command's help for details on how to use the generated script.                       
+                                                                                                    
+         
+  USAGE  
+         
+    passbroker completion [command] [--flags]  
+            
+  COMMANDS  
+            
+    bash [--flags]        Generate the autocompletion script for bash
+    fish [--flags]        Generate the autocompletion script for fish
+    powershell [--flags]  Generate the autocompletion script for powershell
+    zsh [--flags]         Generate the autocompletion script for zsh
+         
+  FLAGS  
+         
+    -h --help             Help for completion
+    --no-color            No color, the same as setting NO_COLOR
+    --quiet               Only errors and the final summary line
+

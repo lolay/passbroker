@@ -46,6 +46,17 @@ type Approval struct {
 	GrantSeconds int
 }
 
+// Revocation is who revokes a session, and from where. The zero value is the
+// session's own person, from a phone.
+type Revocation struct {
+	// By is the session's own person, or an Owner or Admin of the organization who
+	// isn't that person. Empty is the person.
+	By gen.SessionRevokedEventRevokedBy
+	// From is the client used, empty being a phone. The event says it only for the
+	// person.
+	From gen.SessionRevokedEventRevokedFrom
+}
+
 // Snapshot is a session with its asks, as they go on the wire, and what only the
 // approval screen shows.
 type Snapshot struct {
@@ -299,11 +310,19 @@ func (b *Broker) deny(k *ask, results []gen.Result, reason gen.EndReason, now ti
 	}
 }
 
-// RevokeSession is the person revoking a session, by name, from one of their
-// clients.
-func (b *Broker) RevokeSession(name string, from gen.SessionRevokedEventRevokedFrom) error {
-	if !from.Valid() {
-		return fmt.Errorf("%w: no client %q", ErrInvalid, from)
+// RevokeSession is a session's person, or an admin, revoking it, by name.
+func (b *Broker) RevokeSession(name string, r Revocation) error {
+	if r.By == "" {
+		r.By = gen.SessionRevokedEventRevokedByPERSON
+	}
+	if r.From == "" {
+		r.From = gen.SessionRevokedEventRevokedFromPHONE
+	}
+	if !r.By.Valid() {
+		return fmt.Errorf("%w: no revoker %q", ErrInvalid, r.By)
+	}
+	if !r.From.Valid() {
+		return fmt.Errorf("%w: no client %q", ErrInvalid, r.From)
 	}
 	now := b.lock()
 	defer b.mu.Unlock()
@@ -311,7 +330,7 @@ func (b *Broker) RevokeSession(name string, from gen.SessionRevokedEventRevokedF
 	if err != nil {
 		return err
 	}
-	b.revoke(s, now, "", from)
+	b.revoke(s, now, "", r)
 	return nil
 }
 

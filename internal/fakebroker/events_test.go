@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -95,13 +97,29 @@ func TestWatchSession_TellsEverything(t *testing.T) {
 	require.Equal(t, gen.AskStateAPPROVED, nextAs[gen.AskSettledEvent](events).Ask.State)
 	nextAs[gen.SessionChangedEvent](events)
 
-	require.NoError(t, s.RevokeSession("brave-otter", gen.SessionRevokedEventRevokedFromPHONE))
+	require.NoError(t, s.RevokeSession("brave-otter", fakebroker.Revocation{}))
 	revoked := nextAs[gen.SessionRevokedEvent](events)
 	require.Equal(t, gen.SessionStateREVOKED, revoked.Session.State)
-	require.Equal(t, "alex@example.com", *revoked.RevokedBy)
+	require.Equal(t, gen.SessionRevokedEventRevokedByPERSON, *revoked.RevokedBy, "nobody named is the person")
 	require.Equal(t, gen.SessionRevokedEventRevokedFromPHONE, *revoked.RevokedFrom)
 	require.Nil(t, revoked.Reason)
 	require.Empty(t, events.block(), "and the stream closes")
+}
+
+func TestWatchSession_AnAdminsRevoke(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{})
+	m := started(t, s, "gcp")
+	events := m.watch("")
+	events.next()
+	require.NoError(t, s.RevokeSession("brave-otter", fakebroker.Revocation{
+		By: gen.SessionRevokedEventRevokedByADMIN, From: gen.SessionRevokedEventRevokedFromCONSOLE,
+	}))
+	data := revokedData(t, events)
+	require.Equal(t, "ADMIN", data["revokedBy"])
+	require.NotContains(t, data, "revokedFrom", "where an admin was isn't the machine's business")
+	require.NotContains(t, data, "reason")
+	requireNoEmailBesideTheSession(t, data)
 }
 
 func TestWatchSession_AnOrganizationsRevoke(t *testing.T) {
@@ -111,13 +129,47 @@ func TestWatchSession_AnOrganizationsRevoke(t *testing.T) {
 	events := m.watch("")
 	events.next()
 	require.NoError(t, s.Refuse(fakebroker.Refusal{Reason: gen.RefusalReasonMEMBERSUSPENDED, Account: "alex"}))
-	revoked := nextAs[gen.SessionRevokedEvent](events)
+	data := revokedData(t, events)
+	requireNoEmailBesideTheSession(t, data)
+	var revoked gen.SessionRevokedEvent
+	raw, err := json.Marshal(data)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &revoked))
 	require.Equal(t, gen.SessionRevokeReasonMEMBERSUSPENDED, *revoked.Reason)
 	require.Equal(t, problems+"member-suspended", *revoked.HelpURL)
 	require.Equal(t, gen.SessionRevokeReasonMEMBERSUSPENDED, *revoked.Session.RevokedReason)
 	require.Nil(t, revoked.RevokedBy)
 	require.Nil(t, revoked.RevokedFrom)
 }
+
+// revokedData reads the next event, a revoked one, as its members.
+func revokedData(t *testing.T, s *stream) map[string]any {
+	t.Helper()
+	_, data, found := strings.Cut(s.block(), "event: revoked\ndata: ")
+	require.True(t, found, "got another event")
+	var members map[string]any
+	require.NoError(t, json.Unmarshal([]byte(data), &members))
+	return members
+}
+
+// requireNoEmailBesideTheSession holds a revoked event to carrying nobody's email
+// but the one its session has: the session's own person's.
+func requireNoEmailBesideTheSession(t *testing.T, data map[string]any) {
+	t.Helper()
+	require.Contains(t, data, "session")
+	rest := maps.Clone(data)
+	delete(rest, "session")
+	outside, err := json.Marshal(rest)
+	require.NoError(t, err)
+	require.NotContains(t, string(outside), "@")
+	session, err := json.Marshal(data["session"])
+	require.NoError(t, err)
+	for _, email := range emails.FindAllString(string(session), -1) {
+		require.Equal(t, "alex@example.com", email, "only the session's own person")
+	}
+}
+
+var emails = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+`)
 
 func TestWatchSession_HeartbeatsAndTime(t *testing.T) {
 	t.Parallel()
