@@ -198,6 +198,39 @@ add it to the environment's allowed domains`, and exits `1`. `doctor` checks the
 broker and each provider host the platform's adapters use, the same way (decided
 2026-12-10).
 
+**Behind a self-hosted Agent Proxy** (decided 2026-12-25, planned for m5). Claude Code's
+[self-hosted Agent Proxy](https://code.claude.com/docs/en/self-hosted-agent-proxy) sits
+between a session and every host it calls. An organization admin decides which hosts pass
+and can save a credential for a host. The CLI works there, with these differences:
+
+- **The fix for a refused host is an admin's.** The line reads `api.passbroker.io isn't
+  allowed through this environment's Agent Proxy; ask an admin to allow GET and POST to
+  it in a Claude Tag bundle`. It names the methods because a new entry there is
+  read-only, which lets `doctor` reach the broker and still fails `start`.
+- **A saved credential wins over the grant.** By default the proxy replaces a tool's
+  `Authorization` header on a host the organization saved a credential for, so an
+  approved `gcloud` can run as a service account. After it installs a hook, each adapter
+  asks the provider who the caller is, where the provider has such a call, and compares
+  the answer with the person the grant acts as, in that provider's own terms (AWS answers
+  with a role's ARN, not an email). The grant's `identity` is display only, so an adapter
+  that can't tell the two apart says nothing. A clear mismatch prints
+  `[!] gcp: calls run as ci@acme.example, not alex@example.com; this environment's Agent
+  Proxy replaces your credential`. The grant stays: clearing it wouldn't change who the
+  calls run as. The check proves only the host it calls, so `start`, `add` and `doctor`
+  also say once that the proxy may replace a credential on other hosts.
+- **`github` is declined on this machine**, with the reason `this environment's Agent
+  Proxy removes GitHub tokens`, unless the platform already provides GitHub
+  (`platform-provided`). It's left out of the ask and the reason is printed here only:
+  session/v1's `local_declines` has no reason for it, so none is sent. If nothing else
+  was asked for, there's no ask and `start` or `add` exits `2`.
+- **The session starts unverified.** The session token there works only through the
+  proxy, so no broker can verify it, and the CLI doesn't send it as an attestation.
+- **The event stream may not pass.** The proxy's docs rule out WebSockets and gRPC and
+  don't mention server-sent events; `serve`'s poll fallback covers it either way.
+
+The CLI must be sure it's behind this proxy before it says so: a proxy variable alone
+proves nothing, since other environments set one. Which signal it uses is settled in m5.
+
 ### `config`
 
 Prints the broker's config (session-v1 operation 12) as this machine holds it: each

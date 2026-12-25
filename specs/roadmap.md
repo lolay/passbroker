@@ -268,11 +268,13 @@ for approved, denied and unanswered.
 
 ### ⬜ m5 - First adapters and doctor
 
-The CLI sets up real tools: `gcp` (gcloud token file configuration), `github` (git
-credential helper, gh hosts), `aws` (`credential_process` profile), each checking
-for someone else's login first (F4); `doctor`. Against the fake, tools see fake
-tokens, which is enough to prove the wiring: gcloud reads the token file, git calls
-the helper, aws runs the process. Then the fake's real provider sources
+The CLI sets up real tools: `gcp` (gcloud token file configuration) first, then `aws`
+(`credential_process` profile), each checking for someone else's login first (F4);
+`doctor`. `github` moved to m8 (decided 2026-12-25). Against the fake, tools see fake
+tokens, which is enough to prove the wiring: gcloud reads the token file, aws runs the
+process. Also working behind a self-hosted Agent Proxy ([cli.md](cli.md) "`doctor`"),
+tested against a stand-in that refuses hosts and replaces `Authorization`, then against a
+real one when there's one to use. Then the fake's real provider sources
 ([fake-broker.md](fake-broker.md) "Real tokens for chosen providers") and the local
 end-to-end run: the fake on the host Mac with `--tls` and
 `--provider-source gcp=gcloud:<you>`, a Tart VM running a self-hosted Claude Code
@@ -292,7 +294,8 @@ link, `status --wait`, and `end` runs when the session ends.
 ### ⬜ m7 - Real broker, GCP end to end
 
 Needs H3. Default `PASSBROKER_URL` becomes the hosted broker; attestation (Claude
-Code session JWT, GitHub Actions OIDC); the cheapest end-to-end test, for real, on a
+Code session JWT, GitHub Actions OIDC), left out where the token can't be verified, such
+as behind a self-hosted Agent Proxy; the cheapest end-to-end test, for real, on a
 `lolay/agent-images` session: connect GCP, `gcloud storage ls`, the person named in
 Cloud Audit Logs, a revocation from the console clearing the token file; then the Cloud
 Run GPU runner with `start gcp --for 2h` and a 2 GB `gcloud storage cp` across a
@@ -307,7 +310,7 @@ Open: how long a GitHub Actions session may last (Q3).
 After H5. Signing per [cli.md](cli.md) Q1 (cosign, SBOM, notarization,
 Authenticode), which is required for launch ("The launchable bar"); `.deb`/`.rpm` at `pkg.passbroker.io`, the remaining adapters
 in the order the hosted broker adds their providers (`azuremi` and `azd`, then
-`databricks`, then `gcemeta` and `kubeexec`), the agent guide naming the
+`databricks`, then `gcemeta` and `kubeexec`, then `githelper` for GitHub), the agent guide naming the
 connector's `approve` tool (H6), `v1.0.0`, and session/v1 declared stable (breaking
 changes become `v2` from here).
 
