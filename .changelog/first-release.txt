@@ -1,5 +1,12 @@
 ```release-note:added
 The `passbroker` command line: `--version`, `--help`, `help`, `completion` and
-a man page. `status`, `start`, `add`, `extend`, `end`, `token`, `config` and
-`serve` are placeholders that exit `3` with `not built yet`.
+a man page. `status`, `start`, `add`, `extend`, `end`, `try`, `token`, `config`
+and `serve` are placeholders that exit `3` with `not built yet`.
+```
+
+```release-note:added
+The `session/v1` contract (`openapi/session-v1.yaml`, `compat.yaml`), a fake
+broker that serves it (`cmd/fakebroker`) and the conformance suite
+(`conformance/`), for building and testing a broker or a client. All three ship
+as source at the release tag.
 ```

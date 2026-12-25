@@ -4,7 +4,8 @@ The open-source half of Passbroker: the `passbroker` CLI, its Claude Code plugin
 the public `session/v1` contract, with a fake broker for building and testing
 without the hosted service. Apache-2.0. The hosted broker, console and apps are
 private and live elsewhere; nothing private goes in this repo, and this repo never
-pushes to or triggers another.
+pushes to or triggers another, except Publish updating `lolay/homebrew-tap` and
+`lolay/scoop-bucket`.
 
 ## Primary use case
 

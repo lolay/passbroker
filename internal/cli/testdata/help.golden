@@ -1,27 +1,25 @@
+passbroker lends an agent session your logins at Google Cloud, GitHub, AWS and
+other providers, for a short grant that you approve and can revoke.
 
-  passbroker lends an agent session your logins at Google Cloud, GitHub, AWS and other providers,   
-  for a short grant that you approve and can revoke.                                                
-         
-  USAGE  
-         
-    passbroker [command] [--flags]  
-            
-  COMMANDS  
-            
-    add <provider...>     Ask for more providers on the live session
-    completion [command]  Generate the autocompletion script for the specified shell
-    config                Show the broker's config as this machine holds it
-    end                   End the session and restore everything it wrote
-    extend [provider...]  Ask for more time
-    help [command]        Help about any command
-    start [provider...]   Start a session and ask for its first grant
-    status                Where the session stands: what's granted, what you could add
-    token <provider>      Print a fresh token, for tools without a hook
-         
-  FLAGS  
-         
-    -h --help             Help for passbroker
-    --no-color            No color, the same as setting NO_COLOR
-    --quiet               Only errors and the final summary line
-    -v --version          Version for passbroker
+Usage:
+  passbroker [command]
 
+Available Commands:
+  add         Ask for more providers on the live session
+  completion  Generate the autocompletion script for the specified shell
+  config      Show the broker's config as this machine holds it
+  end         End the session and restore everything it wrote
+  extend      Ask for more time
+  help        Help about any command
+  start       Start a session and ask for its first grant
+  status      Where the session stands: what's granted, what you could add
+  token       Print a fresh token, for tools without a hook
+  try         Check passbroker works here, with a sample approval that grants nothing
+
+Flags:
+  -h, --help       help for passbroker
+      --no-color   No color, the same as setting NO_COLOR
+      --quiet      Only errors and the final summary line
+  -v, --version    version for passbroker
+
+Use "passbroker [command] --help" for more information about a command.

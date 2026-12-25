@@ -3,7 +3,6 @@ package cli_test
 import (
 	"bytes"
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,24 +16,6 @@ import (
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
-
-// TestMain takes the terminal and the environment out of what the tests see,
-// so the golden files hold on any machine: fang wraps at a fixed width rather
-// than the terminal's, and nothing forces or forbids color.
-func TestMain(m *testing.M) {
-	// fang's own test override, read once on the first render.
-	if err := os.Setenv("__FANG_TEST_WIDTH", "100"); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "setting the help width:", err)
-		os.Exit(1)
-	}
-	for _, key := range []string{"NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TTY_FORCE"} {
-		if err := os.Unsetenv(key); err != nil {
-			_, _ = fmt.Fprintln(os.Stderr, "clearing "+key+":", err)
-			os.Exit(1)
-		}
-	}
-	os.Exit(m.Run())
-}
 
 // result is what one run of the CLI left behind.
 type result struct {

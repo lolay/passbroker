@@ -91,8 +91,8 @@ func suiteContract(t *testing.T) string {
 	return compat.Contract
 }
 
-// versions is both refusals of "Which CLI works with which broker": the broker
-// refuses an older CLI, and says enough for a CLI to refuse an older broker.
+// versions is "Which CLI works with which broker": the broker refuses an older
+// CLI, and says its own version on every answer, a failed one included.
 func (s *suite) versions(t *testing.T) {
 	const oldest, newest = "passbroker/0.0.1 session-v1/1.0.0", "passbroker/999.0.0 session-v1/1.0.0"
 	from := func(t *testing.T, method, target, agent string) *reply {
@@ -102,11 +102,21 @@ func (s *suite) versions(t *testing.T) {
 		return s.send(t, req)
 	}
 
-	t.Run("the broker is new enough for this suite's CLI", func(t *testing.T) {
+	// The suite tests what each minor up to its own added, so a broker that passes
+	// says at least that one: a CLI names a lower one under a failed call's error.
+	t.Run("the broker declares the contract this suite tests", func(t *testing.T) {
 		theirs, ours := "v"+s.get(t, "/session/v1/config").header.Get("Passbroker-Contract"), "v"+suiteContract(t)
 		require.Equal(t, semver.Major(ours), semver.Major(theirs))
 		require.GreaterOrEqual(t, semver.Compare(semver.MajorMinor(theirs), semver.MajorMinor(ours)), 0,
-			"the broker speaks %s, and a CLI built from %s would stop", theirs, ours)
+			"the broker says %s, and this suite tests %s", theirs, ours)
+	})
+
+	// The answer a CLI gets from a broker too old to have what it asks for. Like
+	// every answer, it has to carry Passbroker-Contract.
+	t.Run("an operation it doesn't have is a 404 with its version", func(t *testing.T) {
+		m := s.active(t)
+		r := m.call(t, http.MethodGet, sessionPath+"/no-such-operation", "")
+		require.Equal(t, http.StatusNotFound, r.status, "%s", r.body)
 	})
 
 	t.Run("an older CLI is refused", func(t *testing.T) {

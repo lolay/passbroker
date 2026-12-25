@@ -28,12 +28,14 @@ info:
     **Compatibility.** Clients ignore unknown members and unknown enum values, and
     servers keep every member a released CLI sends. Request bodies of
     `/session/v1` routes are decoded strictly: an unknown member is a `422`. OAuth
-    endpoints ignore unknown parameters (RFC 6749 §3.2).
+    endpoints ignore unknown parameters (RFC 6749 §3.2), so a new one that
+    matters is echoed in the response.
 
     **Versions.** Both sides say their version on every call, the OAuth endpoints
     included: the CLI in `User-Agent`, the broker in `Passbroker-Contract`. The
     broker refuses a CLI older than its floor with `400` `cli-too-old`, before
-    anything else.
+    anything else. A CLI never refuses a broker of its own major up front: when a
+    call to a broker of a lower minor fails, it says so under the error.
 
     **Values.** Timestamps are RFC 3339 in UTC with `Z`; an instant that hasn't
     happened yet is left out. Durations are whole seconds.

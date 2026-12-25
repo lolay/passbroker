@@ -21,7 +21,7 @@ version: 2
 
 project_name: passbroker
 
-# The man page comes from the binary itself (fang's hidden `man` command), so
+# The man page comes from the binary itself (the hidden `man` command), so
 # `make man` builds for the host and writes man/man1/passbroker.1 first.
 before:
   hooks:

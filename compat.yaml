@@ -3,6 +3,8 @@
 #
 # contract: the session/v1 version this release implements; `make openapi-compat`
 #   checks it against info.version in openapi/session-v1.yaml.
+#   A CLI never refuses a broker of its own major up front; when a call to a
+#   broker of a lower minor fails, it says so under the error.
 # minimumCli: the oldest CLI such a broker accepts. It rises only for a security
 #   fix, or before v1.0.0 for a breaking change, and the changelog calls it out.
 contract: 1.0.0

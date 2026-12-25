@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"testing"
 
-	"charm.land/fang/v2"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 )
@@ -42,14 +41,12 @@ func TestExitCode(t *testing.T) {
 	}
 }
 
-func TestErrorPrinter_Interrupted_PrintsNothing(t *testing.T) {
+func TestPrintError_Interrupted_PrintsNothing(t *testing.T) {
 	t.Parallel()
 
 	var out bytes.Buffer
-	started := true
-	printError := errorPrinter(&cobra.Command{Use: "passbroker"}, nil, &started)
 
-	printError(&out, fang.Styles{}, fmt.Errorf("wait for approval: %w", context.Canceled))
+	printError(&out, &cobra.Command{Use: "passbroker"}, nil, true, fmt.Errorf("wait for approval: %w", context.Canceled))
 
 	assert.Empty(t, out.String())
 }

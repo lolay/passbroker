@@ -19,6 +19,7 @@ func stubCommands() []*cobra.Command {
 		stubCommand("add <provider...>", "Ask for more providers on the live session"),
 		stubCommand("extend [provider...]", "Ask for more time"),
 		stubCommand("end", "End the session and restore everything it wrote"),
+		stubCommand("try", "Check passbroker works here, with a sample approval that grants nothing"),
 		stubCommand("token <provider>", "Print a fresh token, for tools without a hook"),
 		stubCommand("config", "Show the broker's config as this machine holds it"),
 		serve,
