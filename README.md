@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  Your logins, lent to your agents. Approved from your phone.<br />
-  Short grants, revocable any time, on machines you've never seen.
+  Your agent acts as you, approved by you, on any agent.<br />
+  Only when you need it, for a specific period of time.
 </p>
 
 > **Status: design.** Nothing is installable yet. The specs below are approved and
@@ -51,6 +51,8 @@ Signed in as alex@example.com in acme · session brave-otter (claude, lolay/agen
 
 ## Why passbroker?
 
+- **It's you, not a shared key.** Calls run with your own access and your name is in the
+  provider's audit log, for the time you approved.
 - **Built for machines you've never seen.** Ephemeral cloud runners are the normal
   case, not the exception: no keychain, no browser, nobody at the terminal.
 - **You approve, the CLI never does.** Every grant is your act, on your phone, and
