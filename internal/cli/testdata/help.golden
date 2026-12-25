@@ -14,6 +14,7 @@ Available Commands:
   start       Start a session and ask for its first grant
   status      Where the session stands: what's granted, what you could add
   token       Print a fresh token, for tools without a hook
+  try         Check passbroker works here, with a sample approval that grants nothing
 
 Flags:
   -h, --help       help for passbroker

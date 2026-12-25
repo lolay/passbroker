@@ -732,7 +732,8 @@ and aren't covered by this.
   operation answers `404`, or a JSON request `422` for an unknown member, and
   `Passbroker-Contract` shows a lower minor than the CLI was built from, it prints
   `this broker speaks session/v1 1.3; this passbroker needs 1.4` (exit `1`);
-  otherwise the error stands as it is. The hosted broker is always current, so this
+  otherwise the error stands as it is. That `422` is a `validation-error` whose
+  `errors[].pointer` names a member added after the broker's minor. The hosted broker is always current, so this
   is for the fake and self-built brokers.
 - **A new OAuth parameter that matters is echoed in the response.** Those routes
   ignore unknown parameters (RFC 6749 §3.2), so the echo is how a CLI knows an older

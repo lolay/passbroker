@@ -34,9 +34,9 @@ func TestMain(m *testing.M) {
 func TestRun_TerminalThatNeverAnswers(t *testing.T) {
 	t.Parallel()
 
-	// A query that goes unanswered is waited on for seconds; a run without one
-	// takes a fraction of this even on a loaded machine.
-	const stalled = 3 * time.Second
+	// A terminal library gives up on an unanswered query after 2 s or more; a run
+	// without one takes a fraction of this even on a loaded machine.
+	const stalled = 1500 * time.Millisecond
 
 	tests := []struct {
 		name string

@@ -102,9 +102,13 @@ func (s *suite) versions(t *testing.T) {
 		return s.send(t, req)
 	}
 
-	t.Run("the broker speaks this suite's major", func(t *testing.T) {
+	// The suite tests what each minor up to its own added, so a broker that passes
+	// says at least that one: a CLI reads it to explain a 404 or a 422.
+	t.Run("the broker declares the contract this suite tests", func(t *testing.T) {
 		theirs, ours := "v"+s.get(t, "/session/v1/config").header.Get("Passbroker-Contract"), "v"+suiteContract(t)
 		require.Equal(t, semver.Major(ours), semver.Major(theirs))
+		require.GreaterOrEqual(t, semver.Compare(semver.MajorMinor(theirs), semver.MajorMinor(ours)), 0,
+			"the broker says %s, and this suite tests %s", theirs, ours)
 	})
 
 	// The answer a CLI gets from a broker too old to have what it asks for. Like

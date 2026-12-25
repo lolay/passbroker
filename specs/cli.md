@@ -6,8 +6,8 @@ command with `--help`, `--version`, `--quiet`, `--no-color`, `help`, `completion
 and `man` (roadmap m2); the session/v1 types in `internal/broker/gen`, `compat.yaml`,
 the [Makefile](#makefile)'s contract targets, the fake broker (`cmd/fakebroker`,
 `make fake-run`, [fake-broker.md](fake-broker.md)) and the conformance suite (m3).
-`status`, `start`, `add`, `extend`, `end`, `token`, `config` and `serve` are stubs
-until m4: they take any arguments, and any flags after the command name, and exit
+`status`, `start`, `add`, `extend`, `end`, `try`, `token`, `config` and `serve` are
+stubs until m4: they take any arguments, and any flags after the command name, and exit
 `3` with `not built yet`. Everything else below is planned.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the

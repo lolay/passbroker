@@ -71,6 +71,7 @@ func TestRun_NotBuiltYet(t *testing.T) {
 		"add aws --for 2h",
 		"extend --for 1h",
 		"end --json",
+		"try --no-qr",
 		"token gcp --for-hook git",
 		"config --refresh",
 		"serve",
@@ -176,7 +177,7 @@ func TestRun_Man(t *testing.T) {
 	assert.True(t, strings.HasPrefix(got.stdout, ".TH PASSBROKER 1 "), "page starts %.40q", got.stdout)
 	// The help's line breaks are not the page's paragraphs.
 	assert.Contains(t, got.stdout, "AWS and other providers, for a short grant")
-	for _, command := range []string{"status", "start", "add", "extend", "end", "token", "config"} {
+	for _, command := range []string{"status", "start", "add", "extend", "end", "try", "token", "config"} {
 		assert.Contains(t, got.stdout, `\fB`+command+`\fP`)
 	}
 	assert.NotContains(t, got.stdout, `\fBserve\fP`, "serve is hidden")
