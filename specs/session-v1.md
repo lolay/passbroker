@@ -341,7 +341,7 @@ It says why access stopped, as the stream does (Q15). A grant an organization ac
 revoked has `revokedReason` and `helpUrl`. A session an organization action revoked
 has the `revoked` event's `reason` as `revokedReason`, and its `helpUrl`: on the
 Session, and on the `session-over` problem when a call answers that instead. A
-person's own revoke has neither.
+revoke by the person or an admin has neither.
 
 ### 4. `GET /session/v1/session/events`
 
@@ -534,8 +534,8 @@ changed resource under that name: `session`, `grant` or `ask`. A `revoked` event
 carries `session`, `reason` and `helpUrl` (an org action), and `revokedBy` when a
 person did it. Only two kinds of person can revoke a session, and `revokedBy` says
 which: `PERSON` (the session's own person) or `ADMIN` (an Owner or Admin of the
-organization who isn't that person). `revokedFrom` (`PHONE`, `CONSOLE`, `MCP`) is
-sent only with `PERSON`. The event carries nobody else's name or email: who it was
+organization who isn't that person). `revokedFrom` (`PHONE`, `CONSOLE`, `MCP`)
+comes with every `PERSON` and never with `ADMIN`. The event carries nobody else's name or email: who it was
 stays in the organization's audit log (Q16).
 
 **Docs and metadata.** The index is `{openapi, docs, oauthMetadata}`, all URIs, and

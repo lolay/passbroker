@@ -1,11 +1,13 @@
 # passbroker CLI
 
-Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far
-(roadmap m2): the release pipeline ([releasing.md](releasing.md), not yet
-released), and the root command with `--help`, `--version`, `--quiet`, `--no-color`,
-`help`, `completion` and `man`. `status`, `start`, `add`, `extend`, `end`, `token`,
-`config` and `serve` are stubs until m4: they take any arguments, and any flags
-after the command name, and exit `3` with `not built yet`. Everything else below is planned.
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far:
+the release pipeline ([releasing.md](releasing.md), not yet released) and the root
+command with `--help`, `--version`, `--quiet`, `--no-color`, `help`, `completion`
+and `man` (roadmap m2); the session/v1 types in `internal/broker/gen`, `compat.yaml`
+and the [Makefile](#makefile)'s contract targets (m3). `status`, `start`, `add`,
+`extend`, `end`, `token`, `config` and `serve` are stubs until m4: they take any
+arguments, and any flags after the command name, and exit `3` with `not built yet`.
+Everything else below is planned.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the
 person's identity at each provider for a short, approved, revocable grant. It speaks
@@ -383,11 +385,16 @@ the broker, which turns the person's Revoking into Revoked:
 When an Owner or Admin of the organization revoked someone else's session:
 
 ```text
-✗ access revoked by an admin of acme · gcp, aws cleared
+✗ access revoked by an admin · gcp, aws cleared
 ```
 
 The line names a role, never an email: who it was stays in the organization's audit
-log, not on the machine ([session-v1.md](session-v1.md) Q16).
+log, not on the machine ([session-v1.md](session-v1.md) Q16). Only the event says
+the role, so when the poll fallback is what sees the revoke, the line names nobody:
+
+```text
+✗ access revoked · gcp, aws cleared
+```
 
 The next `gcloud` call fails with the tool's own "no credentials" error; the
 `PostToolUse` hook then suggests `passbroker start`.
