@@ -34,10 +34,8 @@ info:
     **Versions.** Both sides say their version on every call, the OAuth endpoints
     included: the CLI in `User-Agent`, the broker in `Passbroker-Contract`. The
     broker refuses a CLI older than its floor with `400` `cli-too-old`, before
-    anything else. A CLI
-    never refuses a broker of its own major up front: it reads
-    `Passbroker-Contract` only to explain a `404`, or an unknown-member `422`, from
-    a broker of a lower minor.
+    anything else. A CLI never refuses a broker of its own major up front: when a
+    call to a broker of a lower minor fails, it says so under the error.
 
     **Values.** Timestamps are RFC 3339 in UTC with `Z`; an instant that hasn't
     happened yet is left out. Durations are whole seconds.

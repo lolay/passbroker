@@ -92,7 +92,7 @@ func suiteContract(t *testing.T) string {
 }
 
 // versions is "Which CLI works with which broker": the broker refuses an older
-// CLI, and says its own version wherever a CLI reads it to explain an error.
+// CLI, and says its own version on every answer, a failed one included.
 func (s *suite) versions(t *testing.T) {
 	const oldest, newest = "passbroker/0.0.1 session-v1/1.0.0", "passbroker/999.0.0 session-v1/1.0.0"
 	from := func(t *testing.T, method, target, agent string) *reply {
@@ -103,7 +103,7 @@ func (s *suite) versions(t *testing.T) {
 	}
 
 	// The suite tests what each minor up to its own added, so a broker that passes
-	// says at least that one: a CLI reads it to explain a 404 or a 422.
+	// says at least that one: a CLI names a lower one under a failed call's error.
 	t.Run("the broker declares the contract this suite tests", func(t *testing.T) {
 		theirs, ours := "v"+s.get(t, "/session/v1/config").header.Get("Passbroker-Contract"), "v"+suiteContract(t)
 		require.Equal(t, semver.Major(ours), semver.Major(theirs))

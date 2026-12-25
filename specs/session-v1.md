@@ -728,13 +728,13 @@ and aren't covered by this.
   `0.3` included, isn't older than anything. The floor keeps old releases from
   failing in ways they can't explain. It isn't a security boundary, since any client
   can send any `User-Agent`.
-- **The CLI never refuses a broker of its contract major up front** (Q17). When an
-  operation answers `404`, or a JSON request `422` for an unknown member, and
-  `Passbroker-Contract` shows a lower minor than the CLI was built from, it prints
-  `this broker speaks session/v1 1.3; this passbroker needs 1.4` (exit `1`);
-  otherwise the error stands as it is. That `422` is a `validation-error` whose
-  `errors[].pointer` names a member added after the broker's minor. The hosted broker is always current, so this
-  is for the fake and self-built brokers.
+- **The CLI never refuses a broker of its contract major up front** (Q17). When a
+  call fails and `Passbroker-Contract` shows a lower minor than the CLI was built
+  from, the CLI prints the real error, exits with that error's code, and adds one
+  line under it: `this broker speaks session/v1 1.3; this passbroker was built for
+  1.4`. This is mainly for the hosted broker, which takes a new contract only once it
+  has been updated and deployed, so for a while after a release it can be a minor
+  behind; the fake and self-built brokers can be too.
 - **A new OAuth parameter that matters is echoed in the response.** Those routes
   ignore unknown parameters (RFC 6749 §3.2), so the echo is how a CLI knows an older
   broker didn't drop it.
@@ -872,11 +872,14 @@ from outside, which it must fail.
   they never signed in to. (c) Nothing: the terminal can't say whether to ask the
   person or an admin. Answered: (a), 2026-12-24.
 
-- **Q17. When the CLI refuses an older broker.** (a) Only when it hits something the
-  broker lacks: a `404`, or an unknown-member `422`, from a lower minor
-  (Recommended): a CLI keeps working with a self-built broker that serves what it
-  asks for. (b) Up front, from the minor alone: every additive release would cut off
-  every broker not yet rebuilt. Answered: (a), 2026-12-25.
+- **Q17. What the CLI does with an older broker.** (a) Never refuse it up front;
+  when a call fails, print that error with its own exit code and one line under it
+  naming both versions (Recommended): the CLI keeps working with a broker that serves
+  what it asks for, and no error is replaced. (b) Explain only a `404` or an
+  unknown-member `422`, in place of the error: it misses a new enum value, method or
+  query parameter, and hides what a missing ask's `404` means. (c) Refuse up front
+  from the minor alone: every additive release would cut off a broker not yet
+  updated. Answered: (a), 2026-12-25.
 
 ## Appendix: the Connect mapping not taken
 

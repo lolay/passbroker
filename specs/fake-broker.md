@@ -188,9 +188,9 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
   compatibility"): it answers with `Passbroker-Contract` from the `compat.yaml` it
   was built with, and refuses a CLI under its `minimumCli` with `400 cli-too-old`.
   `--minimum-cli 9.0.0` overrides the floor, so tests can see the CLI's message for
-  the refusal, and `--contract` the version it says it speaks, which a CLI reads to
-  explain a `404` or an unknown-member `422`. A `dev` CLI is never too old
-  (session-v1.md).
+  the refusal, and `--contract` the version it says it speaks, which a CLI names
+  under a failed call's error when it's a lower minor than its own. A `dev` CLI is
+  never too old (session-v1.md).
 - It asks for a server nonce in each proof only when told to (the `RequireNonce`
   option), so a test can check that the CLI sends one. The nonce changes every 5
   minutes, and the one before still works.
