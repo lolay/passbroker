@@ -1,0 +1,112 @@
+# Release: bump, commit, tag and push. specs/releasing.md is the guide.
+#
+# Dispatch from main for a normal release, or from a release line branch for a
+# hotfix ("Use workflow from"): release/vX for a major line (patch or minor
+# bumps within X.*), or release/vX.Y for a minor line (patch bumps within
+# X.Y.*). The bump refuses a level that would leave the branch's line.
+#
+# Bumps version.txt with scripts/bump_version.py, assembles the .changelog/
+# fragments into CHANGELOG.md, commits "release vX.Y.Z", tags vX.Y.Z and pushes
+# both. The tag push starts publish.yml, which builds and publishes the release.
+#
+# Needs secrets.RELEASE_TAG_PAT: a token with contents write on
+# lolay/passbroker that can push to this branch. A push made with GITHUB_TOKEN
+# wouldn't start publish.yml. Only the push step reads it.
+#
+# Its one trigger is a manual dispatch, which takes write access.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      level:
+        description: Bump level
+        type: choice
+        options: [patch, minor, major]
+        required: true
+
+# Each job grants only what it needs.
+permissions: {}
+
+# One release at a time, and never cancel one halfway through.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read                  # check out; the push uses RELEASE_TAG_PAT
+    defaults:
+      run:
+        shell: bash                   # with pipefail, so a failed bump stops here
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0              # full history, for the existing-tag check
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Refuse unless on main or a release line branch
+        id: branch
+        run: |
+          if [ "$GITHUB_REF_TYPE" != branch ]; then
+            echo "Releases run from a branch, not the $GITHUB_REF_TYPE $GITHUB_REF_NAME" >&2
+            exit 1
+          elif [ "$GITHUB_REF_NAME" = main ]; then
+            echo "line=" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_NAME" =~ ^release/(v[0-9]+(\.[0-9]+)?)$ ]]; then
+            echo "line=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "Releases run from main, release/vX, or release/vX.Y, not $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+
+      - name: Bump
+        id: bump
+        env:
+          LEVEL: ${{ inputs.level }}
+          LINE: ${{ steps.branch.outputs.line }}
+        run: |
+          version=$(python3 scripts/bump_version.py "$LEVEL" ${LINE:+--line "$LINE"} | tail -1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse an existing tag
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "v$VERSION already exists" >&2
+            exit 1
+          fi
+
+      - name: Commit and tag
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The first release creates CHANGELOG.md, which -a alone would miss.
+          git add CHANGELOG.md
+          git commit -am "release v$VERSION"
+          git tag -a "v$VERSION" -m "v$VERSION"
+
+      # The token goes to git as a header through its environment, so it is in
+      # no command line and not in .git/config. Actions masks the raw secret but
+      # not this encoding of it, so mask that too.
+      - name: Push
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
+          RELEASE_TAG_PAT: ${{ secrets.RELEASE_TAG_PAT }}
+        run: |
+          if [ -z "$RELEASE_TAG_PAT" ]; then
+            echo "The RELEASE_TAG_PAT secret is not set" >&2
+            exit 1
+          fi
+          auth="$(printf 'x-access-token:%s' "$RELEASE_TAG_PAT" | base64 | tr -d '\n')"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+          git push --atomic origin "HEAD:refs/heads/$GITHUB_REF_NAME" "refs/tags/v$VERSION"

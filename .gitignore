@@ -11,6 +11,8 @@
 # Build output
 /bin/
 /dist/
+/man/man1/passbroker.1
+__pycache__/
 *.test
 *.out
 .DS_Store
