@@ -45,13 +45,15 @@ type askCard struct {
 	Session      gen.Session
 	Account      *Person // who is answering
 	Organization string
-	Via          string    // "code" or "request"
+	Ref          string    // what led here: the ask's code, or its id
+	Code         string    // the user code, when it is the viewer's to see
 	Accounts     []*Person // those to switch to, while the session is unbound
 	Providers    []choice  // asked for
 	Addable      []choice
 	Declined     []choice // the CLI's own, on a START
 	Grants       []option
 	Numbers      []string // to pick from, on a push
+	ByCode       bool     // Ref is the code
 	Open         bool
 	SignUp       bool // the sign-up step comes first
 	CanAnswer    bool
@@ -94,19 +96,19 @@ func (b *Broker) renderApprove(w http.ResponseWriter, r *http.Request, status in
 // getApprove shows the ask of ?code= or ?ask=, or else the code form.
 func (b *Broker) getApprove(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
-	ref, via := q.Get("code"), "code"
+	ref := q.Get("code")
 	if id := q.Get("ask"); id != "" {
-		ref, via = id, "request"
+		ref = id
 	}
 	if ref == "" {
 		return b.renderApprove(w, r, http.StatusOK, approvePage{Requests: b.pushedAsks()})
 	}
-	return b.showAsk(w, r, http.StatusOK, ref, q.Get("account"), via, "")
+	return b.showAsk(w, r, http.StatusOK, ref, q.Get("account"), "")
 }
 
 // showAsk renders one ask, with why the last button did nothing.
-func (b *Broker) showAsk(w http.ResponseWriter, r *http.Request, status int, ref, account, via, problem string) error {
-	card, warning, err := b.askCard(ref, account, via)
+func (b *Broker) showAsk(w http.ResponseWriter, r *http.Request, status int, ref, account, problem string) error {
+	card, warning, err := b.askCard(ref, account)
 	if err != nil {
 		return b.renderApprove(w, r, personStatus(err), approvePage{
 			Error: "No ask for that code. It may be mistyped.", Requests: b.pushedAsks(),
@@ -125,14 +127,22 @@ func (b *Broker) postApprove(w http.ResponseWriter, r *http.Request) error {
 		return blankProblem(http.StatusBadRequest, "the form could not be read")
 	}
 	f := r.PostForm
-	ref, account, via := f.Get("ask"), f.Get("account"), f.Get("via")
+	ref, account := f.Get("ask"), f.Get("account")
 
 	var answered gen.Ask
 	var err error
 	switch f.Get("action") {
 	case "signup":
 		if answered, err = b.StartSignUp(ref); err == nil {
-			return seeOther(w, url.Values{"code": {*answered.UserCode}})
+			// Back by what they came with, so an id never turns into the code.
+			back := url.Values{"ask": {answered.ID.String()}}
+			if code := *answered.UserCode; normalizeUserCode(ref) == code {
+				back = url.Values{"code": {code}}
+			}
+			if account != "" {
+				back.Set("account", account) // still who they picked
+			}
+			return seeOther(w, back)
 		}
 	case "deny":
 		answered, err = b.Deny(ref)
@@ -143,19 +153,18 @@ func (b *Broker) postApprove(w http.ResponseWriter, r *http.Request) error {
 		}
 		if length := f.Get("grant"); length != "" {
 			if a.GrantSeconds, err = strconv.Atoi(length); err != nil || a.GrantSeconds < 1 {
-				return b.showAsk(w, r, http.StatusUnprocessableEntity, ref, account, via, "Pick a grant length.")
+				return b.showAsk(w, r, http.StatusUnprocessableEntity, ref, account, "Pick a grant length.")
 			}
 		}
-		// A push binds only when its number is picked.
-		if via == "request" && a.Number == "" && b.needsNumber(ref) {
-			return b.showAsk(w, r, http.StatusUnprocessableEntity, ref, account, via, "Pick the number the terminal shows.")
+		if a.Number == "" && b.needsNumber(ref) {
+			return b.showAsk(w, r, http.StatusUnprocessableEntity, ref, account, "Pick the number the terminal shows.")
 		}
 		answered, err = b.Approve(ref, a)
 	default:
 		return blankProblem(http.StatusUnprocessableEntity, "action must be approve, deny or signup")
 	}
 	if err != nil {
-		return b.showAsk(w, r, personStatus(err), ref, account, via, err.Error())
+		return b.showAsk(w, r, personStatus(err), ref, account, err.Error())
 	}
 	return seeOther(w, url.Values{"ask": {answered.ID.String()}})
 }
@@ -167,11 +176,18 @@ func seeOther(w http.ResponseWriter, query url.Values) error {
 	return nil
 }
 
+// needsNumber reports whether approving by ref takes the number: the ask was
+// pushed, and ref isn't its code, which only the machine that started it shows.
 func (b *Broker) needsNumber(ref string) bool {
 	b.lock()
 	defer b.mu.Unlock()
 	k, err := b.pending(ref)
-	return err == nil && k.pushedTo != nil
+	return err == nil && k.pushedTo != nil && !k.byCode(ref)
+}
+
+// byCode reports whether ref is the ask's user code, typed any way it can be.
+func (k *ask) byCode(ref string) bool {
+	return k.kind == gen.AskKindSTART && normalizeUserCode(ref) == k.userCode
 }
 
 // pushedAsks are the open asks someone's devices show: every ADD and EXTEND, and
@@ -192,7 +208,7 @@ func (b *Broker) pushedAsks() []pushedAsk {
 
 // askCard is the ask of ref as account would see it, with a warning when that
 // person can't answer it.
-func (b *Broker) askCard(ref, account, via string) (*askCard, string, error) {
+func (b *Broker) askCard(ref, account string) (*askCard, string, error) {
 	b.lock()
 	defer b.mu.Unlock()
 	k, err := b.findAsk(ref)
@@ -201,8 +217,13 @@ func (b *Broker) askCard(ref, account, via string) (*askCard, string, error) {
 	}
 	s := k.session
 	card := &askCard{
-		Ask: k.view(), Session: b.sessionView(s), Via: via, Open: k.state == gen.AskStatePENDING,
+		Ask: k.view(), Session: b.sessionView(s), Ref: ref, ByCode: k.byCode(ref), Open: k.state == gen.AskStatePENDING,
 		Account: s.person,
+	}
+	// A pushed START reached without its code doesn't show it: the code would
+	// stand in for the number.
+	if k.pushedTo == nil || card.ByCode {
+		card.Code = k.userCode
 	}
 	if s.organization != nil {
 		card.Organization = s.organization.Name
@@ -222,7 +243,7 @@ func (b *Broker) askCard(ref, account, via string) (*askCard, string, error) {
 			card.Accounts = append(card.Accounts, &b.people[i])
 		}
 	}
-	card.SignUp = b.script.noAccount && via == "code" && s.person == nil &&
+	card.SignUp = b.script.noAccount && card.ByCode && s.person == nil &&
 		k.kind == gen.AskKindSTART && !k.signingUp
 	o := s.organization
 	if o == nil {
@@ -251,6 +272,11 @@ func (b *Broker) fillCard(card *askCard, k *ask, o *Organization) {
 		}
 		card.Providers = append(card.Providers, c)
 	}
+	// Before a sample's early return: a pushed sample takes its number too.
+	if !card.ByCode && k.pushedTo != nil {
+		card.Account, card.Accounts = k.pushedTo, nil
+		card.Numbers = k.choices
+	}
 	if s.sample {
 		return
 	}
@@ -274,23 +300,6 @@ func (b *Broker) fillCard(card *askCard, k *ask, o *Organization) {
 		}
 	}
 	card.Grants = append(card.Grants, option{Value: longest, Label: length(longest) + " (the maximum)"})
-	if card.Via == "request" && k.pushedTo != nil {
-		card.Account, card.Accounts = k.pushedTo, nil
-		card.Numbers = numberChoices(k.number)
-	}
-}
-
-// numberChoices are the three numbers a push offers, one of them right. The other
-// two follow from it, so showing a page draws nothing from the broker's
-// randomness.
-func numberChoices(number string) []string {
-	n, err := strconv.Atoi(number)
-	if err != nil {
-		return nil
-	}
-	choices := []string{number, strconv.Itoa((n-10+31)%90 + 10), strconv.Itoa((n-10+62)%90 + 10)}
-	slices.Sort(choices)
-	return choices
 }
 
 // length is seconds as a person reads them.

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,6 +83,21 @@ func (g *ids) number(taken map[string]bool) string {
 		return strconv.Itoa(10 + g.pick(90))
 	}
 	return free[g.pick(len(free))]
+}
+
+// choices are the three numbers a push offers, in order: number and two others
+// drawn at random. They are drawn once, with the ask, so every look at it offers
+// the same ones.
+func (g *ids) choices(number string) []string {
+	taken := map[string]bool{number: true}
+	choices := []string{number}
+	for range 2 {
+		n := g.number(taken)
+		taken[n] = true
+		choices = append(choices, n)
+	}
+	slices.Sort(choices)
+	return choices
 }
 
 // normalizeUserCode reads a code as a person types it: any case, with or without

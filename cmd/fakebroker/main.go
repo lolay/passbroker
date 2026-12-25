@@ -44,6 +44,8 @@ func run(ctx context.Context, args []string, shell string, stdout, stderr io.Wri
 	s, err := parseFlags(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
+	} else if _, printed := errors.AsType[printedError](err); printed {
+		return exitUsage
 	} else if err != nil {
 		return fail(stderr, exitUsage, err)
 	}
@@ -59,6 +61,9 @@ func run(ctx context.Context, args []string, shell string, stdout, stderr io.Wri
 
 // usageError is options that contradict each other.
 type usageError struct{ error }
+
+// printedError is one the flag package has already written to stderr.
+type printedError struct{ error }
 
 func fail(stderr io.Writer, code int, err error) int {
 	_, _ = fmt.Fprintf(stderr, "fakebroker: %v\n", err) // nowhere else to report it
@@ -100,11 +105,12 @@ type listening struct {
 	tls     *tls.Config // nil for plain HTTP
 	base    string      // the URL to export
 	caPath  string
+	ca      []byte // the CA to write to caPath once the broker is built
 	origins []string
 }
 
 // describe works out the origins for a listener, and with --tls makes the
-// certificate that names them.
+// certificate that names them. It writes nothing.
 func describe(s settings, resolved string) (listening, error) {
 	var l listening
 	host, _, err := net.SplitHostPort(s.listen)
@@ -129,9 +135,7 @@ func describe(s settings, resolved string) (listening, error) {
 	if err != nil {
 		return l, err
 	}
-	if l.caPath, err = writeCA(s.dir, ca); err != nil {
-		return l, err
-	}
+	l.ca = ca
 	l.tls = &tls.Config{Certificates: []tls.Certificate{server}, MinVersion: tls.VersionTLS12}
 	for _, name := range names {
 		l.origins = append(l.origins, "https://"+net.JoinHostPort(name, port))
@@ -171,6 +175,12 @@ func serve(ctx context.Context, s settings, shell string, stdout, stderr io.Writ
 	broker, err := fakebroker.New(chosen)
 	if err != nil {
 		return errors.Join(usageError{err}, listener.Close())
+	}
+	// Last, so a start that fails leaves the CA a running fake's clients trust.
+	if l.tls != nil {
+		if l.caPath, err = writeCA(s.dir, l.ca); err != nil {
+			return errors.Join(err, listener.Close())
+		}
 	}
 
 	srv := &http.Server{

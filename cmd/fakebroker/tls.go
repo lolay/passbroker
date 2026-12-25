@@ -97,7 +97,13 @@ func certificate(names []string, now time.Time) (server tls.Certificate, caPEM [
 	if err != nil {
 		return server, nil, fmt.Errorf("sign the CA: %w", err)
 	}
-	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, ca, &key.PublicKey, caKey)
+	// The signed CA, not the template: only it has the Subject Key Id that the
+	// leaf's Authority Key Id names, which strict clients require.
+	signedCA, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		return server, nil, fmt.Errorf("read the CA back: %w", err)
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, signedCA, &key.PublicKey, caKey)
 	if err != nil {
 		return server, nil, fmt.Errorf("sign the certificate: %w", err)
 	}

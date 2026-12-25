@@ -57,7 +57,8 @@ type ask struct {
 	lastPoll  time.Time
 	answerAt  time.Time // when a scenario answers it
 	session   *session
-	pushedTo  *Person // whose devices show the number, or nil
+	pushedTo  *Person  // whose devices show the number, or nil
+	choices   []string // the numbers the push offers, one of them number
 	// revoked has why each provider of an EXTEND lost its grant while the ask was
 	// open. Approving the ask doesn't bring those back.
 	revoked   map[string]gen.ResultReason

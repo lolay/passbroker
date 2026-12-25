@@ -287,7 +287,21 @@ func shortensQuietly(r *http.Request) bool {
 	return changed
 }
 
-// mutants are one for each area of the suite, and one for its schema check.
+// unnumbered answers a read with no proof without its request id, which fails the
+// suite inside its call, in a case that shares that call with others.
+func unnumbered() func(http.Handler, func()) http.Handler {
+	return onResponse(func(r *http.Request, got *httptest.ResponseRecorder) bool {
+		if r.URL.Path != "/session/v1/session" || r.Header.Get("DPoP") != "" ||
+			!strings.HasPrefix(r.Header.Get("Authorization"), "DPoP ") {
+			return false
+		}
+		got.Header().Del("Passbroker-Request-Id")
+		return true
+	})
+}
+
+// mutants are one for each area of the suite, one for its schema check, and one
+// for where a failure is reported.
 func mutants() map[string]mutant {
 	return map[string]mutant{
 		"a browser isn't sent to the docs": {area: "Public", fails: "docs", wrap: onRequest(func(r *http.Request) bool {
@@ -313,6 +327,7 @@ func mutants() map[string]mutant {
 			wrap: replace(`"error":"slow_down"`, `"error":"authorization_pending"`),
 		},
 		"the key isn't checked":        {area: "DPoP", fails: "a_token_replayed_with_another_key", wrap: forgetsTheKey()},
+		"an answer with no request id": {area: "DPoP", fails: "proofs_it_can't_take/none", wrap: unnumbered()},
 		"a second open ask":            {area: "Asks", fails: "one_open_ask", wrap: takesASecondAsk()},
 		"mints after a revoke":         {area: "Mint", fails: "after_a_grant_is_revoked", wrap: mintsAfterRevoke()},
 		"end isn't idempotent":         {area: "End", fails: "twice", wrap: endsOnce()},
@@ -373,6 +388,8 @@ func TestMutants(t *testing.T) {
 			require.Contains(t, string(out), applied, "%s", out)
 			require.Contains(t, string(out), m.says, "%s", out)
 			require.NotContains(t, string(out), "panic:", "%s", out)
+			// A case fails as itself, and the others still run.
+			require.NotContains(t, string(out), "FailNow on a parent test", "%s", out)
 		})
 	}
 }

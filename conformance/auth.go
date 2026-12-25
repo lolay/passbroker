@@ -140,7 +140,8 @@ func (s *suite) dpop(t *testing.T) {
 			change(c)
 			return m.sign(t, c)
 		}
-		send := func(proof ...string) *reply {
+		send := func(t *testing.T, proof ...string) *reply {
+			t.Helper()
 			req := s.request(t, http.MethodGet, sessionPath, "", "")
 			req.Header.Set("Authorization", "DPoP "+m.access)
 			for _, p := range proof {
@@ -149,7 +150,7 @@ func (s *suite) dpop(t *testing.T) {
 			return s.send(t, req)
 		}
 		used := claims(func(map[string]any) {})
-		require.Equal(t, http.StatusOK, send(used).status)
+		require.Equal(t, http.StatusOK, send(t, used).status)
 		for name, proof := range map[string][]string{
 			"none":           nil,
 			"two":            {claims(func(map[string]any) {}), claims(func(map[string]any) {})},
@@ -162,7 +163,7 @@ func (s *suite) dpop(t *testing.T) {
 			"a future iat":   {claims(func(c map[string]any) { c["iat"] = s.now(t).Add(5 * time.Minute).Unix() })},
 		} {
 			t.Run(name, func(t *testing.T) {
-				refused(t, send(proof...), gen.ProblemTypeDPoPProofInvalid)
+				refused(t, send(t, proof...), gen.ProblemTypeDPoPProofInvalid)
 			})
 		}
 	})

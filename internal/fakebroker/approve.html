@@ -23,7 +23,7 @@ button { min-width: 7rem; margin-right: .5rem; }
 <p class="banner">fake broker: no real approval</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{- with .Ask}}
-<h1>{{if .Ask.UserCode}}{{.Ask.UserCode}}{{else}}{{.Ask.Kind}}{{end}} · {{.Session.Name}}</h1>
+<h1>{{if .Code}}{{.Code}}{{else}}{{.Ask.Kind}}{{end}} · {{.Session.Name}}</h1>
 {{- if .Session.Sample}}
 <p><strong>Sample: grants nothing</strong></p>
 {{- end}}
@@ -40,7 +40,7 @@ button { min-width: 7rem; margin-right: .5rem; }
 </dl>
 {{- if and .Open .Accounts}}
 <form method="get" action="/approve">
-<input type="hidden" name="{{if eq .Via "code"}}code{{else}}ask{{end}}" value="{{if eq .Via "code"}}{{.Ask.UserCode}}{{else}}{{.Ask.ID}}{{end}}">
+<input type="hidden" name="{{if .ByCode}}code{{else}}ask{{end}}" value="{{.Ref}}">
 <label>Signed in as
 <select name="account">
 {{- $who := .Account}}
@@ -56,16 +56,15 @@ button { min-width: 7rem; margin-right: .5rem; }
 {{- end}}
 {{- if and .SignUp .CanAnswer}}
 <form method="post" action="/approve">
-<input type="hidden" name="ask" value="{{.Ask.ID}}">
-<input type="hidden" name="via" value="{{.Via}}">
+<input type="hidden" name="ask" value="{{.Ref}}">
+<input type="hidden" name="account" value="{{.Account.AccountID}}">
 <h2>Create your account</h2>
 <p>You have no Passbroker account yet. The fake signs you up with one button.</p>
 <button type="submit" name="action" value="signup">Create account</button>
 </form>
 {{- else if and .Open .CanAnswer}}
 <form method="post" action="/approve">
-<input type="hidden" name="ask" value="{{.Ask.ID}}">
-<input type="hidden" name="via" value="{{.Via}}">
+<input type="hidden" name="ask" value="{{.Ref}}">
 <input type="hidden" name="account" value="{{.Account.AccountID}}">
 {{- if not .Session.Sample}}
 <fieldset>

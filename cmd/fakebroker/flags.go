@@ -73,8 +73,10 @@ func parseFlags(args []string, stderr io.Writer) (settings, error) {
 	flags.StringVar(&s.broker.Contract, "contract", "", "the contract `version` to answer with (default: compat.yaml's)")
 	flags.BoolVar(&s.fakeClock, "fake-clock", false, "time stands still until POST /_fake/clock:advance moves it")
 	flags.BoolVar(&s.broker.RejectAttestation, "reject-attestation", false, "fail every attestation")
-	if err := flags.Parse(args); err != nil {
+	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
 		return s, err
+	} else if err != nil {
+		return s, printedError{err}
 	}
 	if _, _, err := net.SplitHostPort(s.listen); err != nil {
 		return s, fmt.Errorf("--listen is not host:port: %w", err)

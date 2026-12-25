@@ -82,7 +82,9 @@ func (b *Broker) open(req start, origin string) gen.DeviceAuthorizationResponse 
 	}
 	if req.hint != "" || req.attested {
 		k.number = b.freeNumber()
-		k.pushedTo = b.pushTarget(req)
+		if k.pushedTo = b.pushTarget(req); k.pushedTo != nil {
+			k.choices = b.ids.choices(k.number)
+		}
 	}
 	b.schedule(k, now)
 	s.asks = []*ask{k}

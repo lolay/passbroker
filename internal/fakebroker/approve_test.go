@@ -3,6 +3,9 @@ package fakebroker_test
 import (
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -73,7 +76,7 @@ func TestApprovePage_AStartByItsCode(t *testing.T) {
 	require.Contains(t, s.page(t, 200, "?code="+strings.ToLower(strings.ReplaceAll(m.device.UserCode, "-", ""))), "brave-otter")
 
 	done := s.follow(t, s.press(t, url.Values{
-		"action": {"approve"}, "via": {"code"}, "ask": {s.askOf(t).ID.String()}, "account": {"acct_alex"},
+		"action": {"approve"}, "ask": {s.askOf(t).ID.String()}, "account": {"acct_alex"},
 		"provider": {"gcp"}, "add": {"azure"}, "grant": {"3600"},
 	}))
 	for _, want := range []string{"APPROVED", "gcp: GRANTED", "github: DECLINED (REMOVED_BY_PERSON)", "azure: ADDED"} {
@@ -92,7 +95,7 @@ func TestApprovePage_NothingTickedAndDeny(t *testing.T) {
 	for _, action := range []string{"approve", "deny"} {
 		s := newServer(t, fakebroker.Options{})
 		m := begin(t, s, map[string]string{"providers": "gcp"})
-		done := s.follow(t, s.press(t, url.Values{"action": {action}, "via": {"code"}, "ask": {m.device.UserCode}}))
+		done := s.follow(t, s.press(t, url.Values{"action": {action}, "ask": {m.device.UserCode}}))
 		require.Contains(t, done, "gcp: DECLINED (REMOVED_BY_PERSON)")
 		m.poll().oauthError(400, gen.OAuthErrorErrorAccessDenied)
 	}
@@ -121,7 +124,7 @@ func TestApprovePage_Accounts(t *testing.T) {
 	require.Contains(t, alex, "alex@example.com is not a member of")
 	require.NotContains(t, alex, `name="action"`)
 
-	refused := s.press(t, url.Values{"action": {"approve"}, "via": {"code"}, "ask": {m.device.UserCode}, "account": {"acct_alex"}})
+	refused := s.press(t, url.Values{"action": {"approve"}, "ask": {m.device.UserCode}, "account": {"acct_alex"}})
 	require.Equal(t, http.StatusForbidden, refused.status)
 	require.Equal(t, gen.AskStatePENDING, s.askOf(t).State)
 
@@ -145,7 +148,7 @@ func TestApprovePage_APushPicksItsNumber(t *testing.T) {
 	require.Contains(t, html, `name="number" value="`+ask.Number+`"`)
 	require.Contains(t, html, "Signed in as alex@example.com")
 
-	form := url.Values{"action": {"approve"}, "via": {"request"}, "ask": {ask.ID.String()}, "provider": {"github"}}
+	form := url.Values{"action": {"approve"}, "ask": {ask.ID.String()}, "provider": {"github"}}
 	missing := s.press(t, form)
 	require.Equal(t, http.StatusUnprocessableEntity, missing.status)
 	require.Contains(t, string(missing.body), "Pick the number")
@@ -174,7 +177,7 @@ func TestApprovePage_SignUpFirst(t *testing.T) {
 	require.Contains(t, html, `value="signup"`)
 	require.NotContains(t, html, `value="approve"`)
 
-	next := s.press(t, url.Values{"action": {"signup"}, "via": {"code"}, "ask": {m.device.UserCode}})
+	next := s.press(t, url.Values{"action": {"signup"}, "ask": {m.device.UserCode}})
 	require.Equal(t, "/approve"+code, next.header.Get("Location"))
 	require.Contains(t, s.follow(t, next), `value="approve"`)
 	e := m.poll().oauthError(400, gen.OAuthErrorErrorAuthorizationPending)
@@ -206,5 +209,104 @@ func TestApprovePage_SampleAndErrors(t *testing.T) {
 	}
 	bad := s.send(t, request(t, http.MethodPost, s.url+"/approve", "application/x-www-form-urlencoded", "%zz"))
 	require.Equal(t, http.StatusBadRequest, bad.status)
-	require.Contains(t, s.follow(t, s.press(t, url.Values{"action": {"approve"}, "via": {"code"}, "ask": ref})), "APPROVED")
+	require.Contains(t, s.follow(t, s.press(t, url.Values{"action": {"approve"}, "ask": ref})), "APPROVED")
+}
+
+// A sample pushed to someone takes its number like any other push.
+func TestApprovePage_APushedSample(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{})
+	m := begin(t, s, map[string]string{"sample": "true", "login_hint": "alex"})
+	id := s.askOf(t).ID.String()
+	require.Contains(t, s.page(t, 200, ""), `href="/approve?ask=`+id+`"`)
+
+	html := s.page(t, 200, "?ask="+id)
+	require.Equal(t, 3, strings.Count(html, `name="number"`))
+	require.Contains(t, html, `name="number" value="`+m.device.Number+`"`)
+
+	form := url.Values{"action": {"approve"}, "ask": {id}, "number": {m.device.Number}}
+	require.Contains(t, s.follow(t, s.press(t, form)), "APPROVED")
+}
+
+// Only the code stands in for a push's number, whatever else the form says.
+func TestApprovePage_OnlyTheCodeWaivesTheNumber(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{})
+	m := begin(t, s, map[string]string{"providers": "gcp", "login_hint": "alex"})
+	id := s.askOf(t).ID.String()
+
+	// The pushed page doesn't hand out the code, however it is asked for.
+	for _, query := range []string{"?ask=" + id, "?code=" + id} {
+		html := s.page(t, 200, query)
+		require.NotContains(t, html, m.device.UserCode, query)
+		require.Contains(t, html, `name="number"`, query)
+	}
+	for _, via := range []string{"", "code", "request"} {
+		refused := s.press(t, url.Values{"action": {"approve"}, "via": {via}, "ask": {id}, "provider": {"gcp"}})
+		require.Equal(t, http.StatusUnprocessableEntity, refused.status, via)
+		require.Contains(t, string(refused.body), "Pick the number", via)
+		require.NotContains(t, string(refused.body), m.device.UserCode, via)
+	}
+	require.Equal(t, gen.AskStatePENDING, s.askOf(t).State)
+
+	typed := strings.ToLower(strings.ReplaceAll(m.device.UserCode, "-", ""))
+	html := s.page(t, 200, "?code="+typed)
+	require.Contains(t, html, `name="ask" value="`+typed+`"`)
+	require.NotContains(t, html, `name="number"`)
+	form := url.Values{"action": {"approve"}, "ask": {typed}, "provider": {"gcp"}}
+	require.Contains(t, s.follow(t, s.press(t, form)), "gcp: GRANTED")
+}
+
+// The wrong numbers can't be worked out from the right one, and stay put.
+func TestApprovePage_WrongNumbersAreDrawn(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{Random: seeded(3)})
+	m := started(t, s, "gcp")
+	radio := regexp.MustCompile(`name="number" value="([0-9]+)"`)
+	predictable := 0
+	const asks = 5
+	for range asks {
+		ask := m.ask(`{"kind":"ADD","providers":[{"provider":"github","grantSeconds":60}]}`)
+		query := "?ask=" + ask.ID.String()
+		var offered []string
+		for _, found := range radio.FindAllStringSubmatch(s.page(t, 200, query), -1) {
+			offered = append(offered, found[1])
+		}
+		require.Len(t, offered, 3)
+		require.IsIncreasing(t, offered)
+		require.Contains(t, offered, ask.Number)
+		for _, number := range offered {
+			require.Contains(t, s.page(t, 200, query), `value="`+number+`"`, "a reload offers the same")
+		}
+
+		n, err := strconv.Atoi(ask.Number)
+		require.NoError(t, err)
+		guess := []string{ask.Number, strconv.Itoa((n-10+31)%90 + 10), strconv.Itoa((n-10+62)%90 + 10)}
+		slices.Sort(guess)
+		if slices.Equal(offered, guess) {
+			predictable++
+		}
+		_, err = s.Deny(ask.ID.String())
+		require.NoError(t, err)
+	}
+	require.Less(t, predictable, asks)
+}
+
+func TestApprovePage_SignUpKeepsTheAccount(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{Scenarios: []string{"no-account"}})
+	m := begin(t, s, map[string]string{"providers": "gcp", "organization": "globex"})
+	code := m.device.UserCode
+	require.Contains(t, s.page(t, 200, "?code="+code+"&account=acct_sam"), `name="account" value="acct_sam"`)
+
+	next := s.press(t, url.Values{"action": {"signup"}, "ask": {code}, "account": {"acct_alex"}})
+	require.Equal(t, "/approve?account=acct_alex&code="+code, next.header.Get("Location"))
+	require.Contains(t, s.follow(t, next), `value="acct_alex" selected`)
+
+	// Signing up by an ask's id doesn't turn it into the code.
+	other := begin(t, s, map[string]string{"providers": "gcp"})
+	id := s.askOf(t).ID.String()
+	next = s.press(t, url.Values{"action": {"signup"}, "ask": {id}})
+	require.Equal(t, "/approve?ask="+id, next.header.Get("Location"))
+	require.NotContains(t, s.follow(t, next), `value="`+other.device.UserCode+`"`)
 }

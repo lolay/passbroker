@@ -37,10 +37,13 @@ is first proven against.
   aside) and any `--tls-name` given, under a CA it makes at each start and writes to
   `<dir>/fake-ca.pem`. The CA's key is never kept, so trusting the file trusts that
   one certificate; both last 30 days. `<dir>` is `--dir`, else `passbroker-fake` in
-  the user's cache directory. The binary prints the `PASSBROKER_CA_FILE` line with
-  the `PASSBROKER_URL` one, and the other addresses it answers as; the URL it prints
-  for `0.0.0.0` is `localhost`, so a VM uses one of the others. The CLI in the VM
-  trusts the CA through `PASSBROKER_CA_FILE`. That's how a Tart VM (or any runner) on the same
+  the user's cache directory. The file is written last, so a start that fails leaves
+  it as it was. It is one fake per `<dir>`: a second that starts replaces the file
+  and the first one's clients stop trusting it, so give each its own `--dir`. The
+  binary prints the `PASSBROKER_CA_FILE` line with the `PASSBROKER_URL` one, and the
+  other addresses it answers as; the URL it prints for `0.0.0.0` is `localhost`, so
+  a VM uses one of the others. The CLI in the VM trusts the CA through
+  `PASSBROKER_CA_FILE`. That's how a Tart VM (or any runner) on the same
   host reaches a fake running on the host, since the CLI accepts plain `http` only
   on loopback. A tunnel that makes the fake loopback inside the VM (`ssh -R
   8787:127.0.0.1:8787`) works too, with no certificate.
@@ -91,7 +94,10 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
      that is also when a refusal ends the ask.
    - `ADD` and `EXTEND` asks have no code, so the first page also lists every ask
      pushed to someone, hinted `START`s included. Answered from that list, the person
-     picks the number from three, and a wrong one denies the ask.
+     picks the number from three, a sample's too, and a wrong one denies the ask. The
+     other two are drawn at random with the ask, so a reload offers the same three.
+     Only the ask's code, typed or followed, stands in for the number, and a hinted
+     `START` reached from the list doesn't show its code.
    - `local_declines` show greyed, with their reason. A sample is labelled "Sample:
      grants nothing".
 2. **The control API**, for tests and scripts (loopback only, under `/_fake/`, never

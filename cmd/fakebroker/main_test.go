@@ -259,3 +259,61 @@ func TestExportLine_QuotesWhatAShellWouldSplit(t *testing.T) {
 		exportLine("/bin/zsh", "PASSBROKER_CA_FILE", "/Users/a b/'c/fake-ca.pem"))
 	require.Equal(t, "set -x PASSBROKER_URL https://[::1]:8787", exportLine("fish", "PASSBROKER_URL", "https://[::1]:8787"))
 }
+
+// Trusting the CA of a running fake survives a start that fails.
+func TestRun_AFailedStartWritesNoCA(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	running(t, 4, "--listen", "127.0.0.1:0", "--tls", "--dir", dir)
+	before, err := os.ReadFile(filepath.Join(dir, caFile))
+	require.NoError(t, err)
+
+	fresh := filepath.Join(t.TempDir(), "fresh")
+	for _, into := range []string{dir, fresh} {
+		var stderr bytes.Buffer
+		args := []string{"--listen", "127.0.0.1:0", "--tls", "--dir", into, "--scenario", "sometimes"}
+		require.Equal(t, exitUsage, run(t.Context(), args, "/bin/bash", io.Discard, &stderr), stderr.String())
+	}
+	after, err := os.ReadFile(filepath.Join(dir, caFile))
+	require.NoError(t, err)
+	require.Equal(t, string(before), string(after))
+	require.NoDirExists(t, fresh)
+}
+
+// A CA that can't be written stops the start.
+func TestRun_CAThatCantBeWritten(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	var stderr bytes.Buffer
+	args := []string{"--listen", "127.0.0.1:0", "--tls", "--dir", file}
+	require.Equal(t, exitFailed, run(t.Context(), args, "/bin/bash", io.Discard, &stderr))
+	require.Contains(t, stderr.String(), file)
+}
+
+// Strict clients, such as Python 3.13, refuse a leaf that doesn't name its
+// issuer's key.
+func TestCertificate_NamesItsAuthorityKey(t *testing.T) {
+	t.Parallel()
+	server, _, err := certificate([]string{"localhost"}, time.Now())
+	require.NoError(t, err)
+	require.Len(t, server.Certificate, 2)
+	leaf, err := x509.ParseCertificate(server.Certificate[0])
+	require.NoError(t, err)
+	ca, err := x509.ParseCertificate(server.Certificate[1])
+	require.NoError(t, err)
+	require.NotEmpty(t, ca.SubjectKeyId)
+	require.Equal(t, ca.SubjectKeyId, leaf.AuthorityKeyId)
+}
+
+func TestRun_SaysAFlagErrorOnce(t *testing.T) {
+	t.Parallel()
+	for wrong, args := range map[string][]string{
+		"no-such-flag":      {"--no-such-flag"},
+		"not field=seconds": {"--config", "askSeconds"},
+	} {
+		var stderr bytes.Buffer
+		require.Equal(t, exitUsage, run(t.Context(), args, "/bin/bash", io.Discard, &stderr))
+		require.Equal(t, 1, strings.Count(stderr.String(), wrong), stderr.String())
+	}
+}
