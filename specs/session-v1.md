@@ -468,7 +468,7 @@ seconds, with today's defaults:
 | `maxWaitSeconds` | 30 | operation 6's longest `waitSeconds` |
 
 `Cache-Control: max-age` says how long a copy holds; this is also the first call any
-command makes, so `cli-too-old` and the version check surface here. A value carried
+command makes, so `cli-too-old` surfaces here. A value carried
 by a more specific response wins over the config's: an ask's `expires_in` or
 `expiresAt`, `slow_down`, the token response's `expires_in`, the Session's
 `maxGrantSeconds`.
@@ -728,12 +728,18 @@ and aren't covered by this.
   `0.3` included, isn't older than anything. The floor keeps old releases from
   failing in ways they can't explain. It isn't a security boundary, since any client
   can send any `User-Agent`.
-- **The CLI refuses an older broker.** When the broker's `Passbroker-Contract` minor
-  is below the one the CLI was built from, the CLI stops before its first ask with
-  `this broker speaks session/v1 1.3; this passbroker needs 1.4` (exit `1`). The
-  hosted broker is always current, so this is for the fake and self-built brokers.
-- `doctor` prints both versions and whether they fit; the fake broker reads the same
-  `compat.yaml` and the conformance suite checks both refusals.
+- **The CLI never refuses a broker of its contract major up front** (Q17). When an
+  operation answers `404`, or a JSON request `422` for an unknown member, and
+  `Passbroker-Contract` shows a lower minor than the CLI was built from, it prints
+  `this broker speaks session/v1 1.3; this passbroker needs 1.4` (exit `1`);
+  otherwise the error stands as it is. The hosted broker is always current, so this
+  is for the fake and self-built brokers.
+- **A new OAuth parameter that matters is echoed in the response.** Those routes
+  ignore unknown parameters (RFC 6749 §3.2), so the echo is how a CLI knows an older
+  broker didn't drop it.
+- `doctor` prints both versions; the fake broker reads the same `compat.yaml`, and
+  the conformance suite checks the `cli-too-old` refusal and that a `404` still says
+  the broker's version.
 
 ## Conformance suite
 
@@ -761,8 +767,8 @@ or as an admin, and gains the hooks to cause each refusal (suspend a member, pau
 provider or every provider, suspend the org, each with its undo), and one to make a
 provider refuse to mint, for `provider-refused`. It also covers grant length: a
 `grant_seconds` past 129600 fails, an `ADD` past the session's `maxGrantSeconds`
-fails `grant-too-long`, the same for a `LOCAL` session. And it covers both version
-refusals, the public routes (catalog, config, docs, OAuth metadata), and every
+fails `grant-too-long`, the same for a `LOCAL` session. And it covers the `cli-too-old`
+refusal, the version on a `404`, the public routes (catalog, config, docs, OAuth metadata), and every
 response's headers and its schema in the OpenAPI document, each event's data
 included.
 
@@ -864,6 +870,12 @@ from outside, which it must fail.
   where they were. (b) The revoker's email: an admin's address reaches a machine
   they never signed in to. (c) Nothing: the terminal can't say whether to ask the
   person or an admin. Answered: (a), 2026-12-24.
+
+- **Q17. When the CLI refuses an older broker.** (a) Only when it hits something the
+  broker lacks: a `404`, or an unknown-member `422`, from a lower minor
+  (Recommended): a CLI keeps working with a self-built broker that serves what it
+  asks for. (b) Up front, from the minor alone: every additive release would cut off
+  every broker not yet rebuilt. Answered: (a), 2026-12-25.
 
 ## Appendix: the Connect mapping not taken
 

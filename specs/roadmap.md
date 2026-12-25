@@ -1,8 +1,8 @@
 # Roadmap
 
 Status: approved 2026-12-24 (the Owner's review). m1 is done; m2's code is built (s1,
-s2 and s3 are done; s4 is built, not yet released). m3's steps (s1 to s4) are done;
-`v0.2.0`, its tag, isn't cut yet. Owner: not needed.
+s2 and s3 are done; s4 is built, not yet released). m3's steps (s1 to s4) are done.
+`v0.1.0`, the first release, carries both and isn't cut yet. Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -38,9 +38,12 @@ broker: the fake stands in for it.
 
 **The release pipeline runs beside the build** (decided by the Owner 2026-12-24).
 m3 starts once m2's s1 to s3 land; m2's s4 (release and publish) goes on in
-parallel, waiting only for the Owner's three tokens and their dispatch of `v0.1.0`.
-Nothing in m3 to m6 builds on it. Every tag goes through it, so the releases (and
-H2's `v0.2.0`) wait for s4, while the code behind them doesn't.
+parallel. Nothing in m3 to m6 builds on it. Every tag goes through it, so the
+releases wait for s4, while the code behind them doesn't.
+
+**One first release** (decided by the Owner 2026-12-25). `v0.1.0` carries the root
+command, the contract, the fake broker and the conformance suite, and is H2. It is
+dispatched once m3 is in and the Owner's three tokens are added.
 
 ## The launchable bar
 
@@ -56,9 +59,9 @@ the working CLI through m7. Releases before it carry checksums only.
 | Id | What | From | To | Artifact |
 |---|---|---|---|---|
 | H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` approved (their Status lines, 2026-12-24) |
-| H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.2.0`: `openapi/session-v1.yaml`, `compat.yaml`, `conformance/`, `internal/fakebroker` |
-| H3 | Hosted broker serves session/v1 on dev | hosted broker | this repo m7 | `https://api.passbroker.dev` passing `conformance/` at `v0.2.0`+, web approve, a Google connection |
-| H4 | CLI with the gcp adapter released | this repo m5 | the joint GCP end-to-end test | tag `v0.4.0` |
+| H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.1.0`: `openapi/session-v1.yaml`, `compat.yaml`, `conformance/`, `internal/fakebroker` |
+| H3 | Hosted broker serves session/v1 on dev | hosted broker | this repo m7 | `https://api.passbroker.dev` passing `conformance/` at `v0.1.0`+, web approve, a Google connection |
+| H4 | CLI with the gcp adapter released | this repo m5 | the joint GCP end-to-end test | tag `v0.3.0` |
 | H5 | Dogfooding starts | joint test | this repo m8 and the hosted broker's later milestones | the Owner's own agent sessions running on the hosted broker in production |
 | H6 | Hosted connector's `approve` tool on dev | hosted broker | this repo m8 (agent guide) | the tool live on `mcp.passbroker.dev` |
 
@@ -98,8 +101,8 @@ next milestone's code. What still parks a step (only that step; the rest goes on
   machines with real credentials (m5's Tart check), the joint GCP sign-off (m7) and
   the switch to dogfooding (H5).
 - **A handoff another repo waits on:** the commercial repo takes session/v1 only by
-  tag, so H2's `v0.2.0` (s4, the tokens and a dispatch) gates the hosted broker's
-  session/v1 work there. The tokens are preflight for that reason: added before
+  tag, so H2's `v0.1.0` (m3, s4, the tokens and a dispatch) gates the hosted
+  broker's session/v1 work there. The tokens are preflight for that reason: added before
   the run, s4 never waits.
 - **A major deviation from the approved specs** is the one thing that stops for
   the Owner's feedback: building shows the spec is wrong or silent on a contract,
@@ -119,12 +122,12 @@ asked for along the way:
 | Milestone | The Owner |
 |---|---|
 | m1 | Approves the specs (H1) |
-| m2 | Adds `RELEASE_TAG_PAT`, `HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN` (preflight, before the run); merges the risk-floor PRs; dispatches Release `v0.1.0` when s4 is in. None of it holds up m3 |
-| m3 | Reviews the contract PR (`[study]`, public once tagged); dispatches `v0.2.0` (H2) |
-| m4 | Dispatches `v0.3.0` |
-| m5 | Runs the Tart VM check with real gcloud tokens from the Mac; dispatches `v0.4.0` (H4) |
+| m2 | Adds `RELEASE_TAG_PAT`, `HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN` (preflight, before the run); merges the risk-floor PRs. None of it holds up m3 |
+| m3 | Reviews the contract PR (`[study]`, public once tagged); dispatches Release `v0.1.0`, the first (H2) |
+| m4 | Dispatches `v0.2.0` |
+| m5 | Runs the Tart VM check with real gcloud tokens from the Mac; dispatches `v0.3.0` (H4) |
 | m6 | Nothing beyond merges: the plugin check runs in a cloud session against the fake |
-| m7 | Signs off the joint GCP test; switches their own sessions over (H5); dispatches `v0.5.0` |
+| m7 | Signs off the joint GCP test; switches their own sessions over (H5); dispatches `v0.4.0` |
 | m8 | Sets up Developer ID and Authenticode signing; dispatches `v1.0.0` |
 
 ## Milestones
@@ -140,7 +143,7 @@ approved them in review (H1, with the commercial design specs).
 
 `brew install lolay/tap/passbroker`, `scoop install lolay/passbroker` and the
 GitHub release all deliver a `passbroker` that prints its version and help. Proves
-the whole release path before there's anything worth releasing.
+the whole release path; its first run is `v0.1.0`, after m3.
 
 #### ✅ s1 - Repo baseline
 
@@ -163,7 +166,7 @@ included) running `make ci` and `make doctor STRICT=1`. Check: green CI on the P
 
 #### ✅ s3 - Root command
 
-cobra + fang root with `--version`/`-v` (`passbroker 0.1.0+abc1234 (12)`), `help`,
+cobra root with `--version`/`-v` (`passbroker 0.1.0+abc1234 (12)`), `help`,
 `completion`, `man`, `--quiet`, `--no-color`; every m4 command present as a stub
 that exits `3` with `not built yet`. Exit-code plumbing and `signal.NotifyContext`
 (exit `130`). Golden tests for `--help` and `--version`. Check: `make test`.
@@ -176,7 +179,7 @@ checksums), `scripts/publish-formula.sh` + `passbroker.rb.tmpl`,
 `scripts/publish-scoop.sh` + `passbroker.json.tmpl` (ghx's, renamed), `release.yml`
 and `publish.yml`, `specs/releasing.md`. The Owner adds `RELEASE_TAG_PAT`,
 `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN` (by hand), then dispatches Release
-`level=minor`. Rows for passbroker in the tap's and bucket's READMEs. Runs beside
+`level=minor` once m3 is in. Rows for passbroker in the tap's and bucket's READMEs. Runs beside
 m3 onward, not before it. Check: `v0.1.0` installs from all three channels and
 `passbroker --version` matches.
 
@@ -187,7 +190,7 @@ dispatch; the README rows go in with them.
 ### ⬜ m3 - Contract and fake broker
 
 The public contract as a file, a fake broker that serves it, and a conformance suite
-that proves it. Tag `v0.2.0` is H2.
+that proves it. Its tag is the first release, `v0.1.0` (H2).
 
 #### ✅ s1 - The OpenAPI document
 
@@ -223,15 +226,18 @@ broken fake fails it (one mutation per area, in the test file).
 
 ### ⬜ m4 - Session steps on the fake
 
-`status`, `start`, `add`, `extend` and `end` work end to end against the fake, with
-the `fake` provider's token file standing in for a real tool. Tag `v0.3.0`.
+`status`, `start`, `add`, `extend`, `end` and `try` work end to end against the
+fake, with the `fake` provider's token file standing in for a real tool. Tag
+`v0.2.0`.
 
 #### ⬜ s1 - Session state and broker client
 
 `internal/session` (state directory, key, `session.json`, manifest, file modes),
 `internal/broker` (session/v1 client with DPoP, retries honoring `Retry-After`,
 `Idempotency-Key`, problem mapping, the version check both ways, operation 12 read
-once and held in memory), `internal/platform` (detection only; attestation is m7). Check: unit tests against the in-process fake.
+once and held in memory), `internal/platform` (detection only; attestation is m7).
+Before the first of its commands lands (s2), `ci.yml` also runs the tests on macOS
+and Windows. Check: unit tests against the in-process fake.
 
 #### ⬜ s2 - start, status and waiting
 
@@ -254,6 +260,12 @@ The rest of the steps, F5, idempotent and offline `end`, `token` over the socket
 Check: golden tests; `end` with the fake stopped still restores every manifest
 entry.
 
+#### ⬜ s5 - try
+
+`passbroker try` ([cli.md](cli.md) "`try`"): a sample approval that needs no
+provider, run alongside any live session without touching it. Check: golden tests
+for approved, denied and unanswered.
+
 ### ⬜ m5 - First adapters and doctor
 
 The CLI sets up real tools: `gcp` (gcloud token file configuration), `github` (git
@@ -266,7 +278,7 @@ end-to-end run: the fake on the host Mac with `--tls` and
 `--provider-source gcp=gcloud:<you>`, a Tart VM running a self-hosted Claude Code
 runner with the CLI and plugin, `gcloud storage ls` in the VM as you, a revocation from the
 control API clearing the VM's token file. That's the CLI and contract proven for
-real before the hosted broker exists. Tag `v0.4.0` is H4. Runs in parallel with m6.
+real before the hosted broker exists. Tag `v0.3.0` is H4. Runs in parallel with m6.
 
 ### ⬜ m6 - Plugin and agent guide
 
@@ -285,8 +297,10 @@ Code session JWT, GitHub Actions OIDC); the cheapest end-to-end test, for real, 
 Cloud Audit Logs, a revocation from the console clearing the token file; then the Cloud
 Run GPU runner with `start gcp --for 2h` and a 2 GB `gcloud storage cp` across a
 token refresh. Also proves the event stream or its poll fallback through Claude
-Code on the web and Codex cloud, whose proxies may buffer it. Tag `v0.5.0`. Ends when the
+Code on the web and Codex cloud, whose proxies may buffer it. Tag `v0.4.0`. Ends when the
 Owner switches their own sessions to it: H5, dogfooding.
+
+Open: how long a GitHub Actions session may last (Q3).
 
 ### ⬜ m8 - Launch
 
@@ -322,3 +336,8 @@ results locations (`put`, `env`, scoped storage credentials, leases), a
   deviation from the specs stops for feedback; one-way actions, risk-floor merges,
   what only the Owner has and cross-repo handoffs park just their step; m2's s4
   runs beside m3 onward.
+- **Q3. How long a GitHub Actions session may last.** The contract ends a grant
+  with the attestation that started its session ([session-v1.md](session-v1.md)
+  "Session credential"), and a GitHub Actions OIDC token lasts minutes, so a job's grant
+  would too. (a) Keep the rule. (b) Trust the proof for a bounded time after it
+  expires, which needs a security review first. Open: answered in m7.

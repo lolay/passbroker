@@ -4,8 +4,7 @@ Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built (road
 m3 s2 to s4): every session/v1 route, the person's side as Go methods, a control API
 and an approve page, the scenarios, the flags, `--tls` and `make fake-run`, and it
 passes the conformance suite. Planned:
-real tokens (`--provider-source`, m5) and the releases' `fakebroker` archive.
-`--state` isn't planned.
+real tokens (`--provider-source`, m5). `--state` isn't planned.
 
 A broker that speaks [session/v1](session-v1.md) from memory, so the CLI can be
 built, tested and demoed without the commercial service, a Passbroker account, a
@@ -29,10 +28,10 @@ is first proven against.
   hosted broker.) What it can't tell a client, such as why it answered `500`, it logs
   to stderr, never with a token, a code or a proof.
   `FAKE_ARGS` passes flags through (`make fake-run FAKE_ARGS="--listen
-  0.0.0.0:8787 --tls"`). Each GitHub Release carries it as
-  its own archive (`fakebroker_<version>_<os>_<arch>`), so CI and self-hosted
-  broker authors don't need Go; the Homebrew formula and Scoop manifest install
-  only `passbroker` (Q1, answered 2026-12-09).
+  0.0.0.0:8787 --tls"`). No release carries a binary of it: it
+  builds from source (`make build`, or
+  `go run github.com/lolay/passbroker/cmd/fakebroker@v0.1.0`), and the Homebrew
+  formula and Scoop manifest install only `passbroker` (Q1).
 - **Reachable from a VM.** `--listen 0.0.0.0:8787 --tls` serves HTTPS with a
   certificate naming `localhost`, every address the host listens on (link-local ones
   aside) and any `--tls-name` given, under a CA it makes at each start and writes to
@@ -188,8 +187,10 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
 - It plays both sides of the version check (session-v1.md "Versioning and
   compatibility"): it answers with `Passbroker-Contract` from the `compat.yaml` it
   was built with, and refuses a CLI under its `minimumCli` with `400 cli-too-old`.
-  `--minimum-cli 9.0.0` and `--contract 1.0.0` override them, so tests can see the
-  CLI's message for each refusal. A `dev` CLI is never too old (session-v1.md).
+  `--minimum-cli 9.0.0` overrides the floor, so tests can see the CLI's message for
+  the refusal, and `--contract` the version it says it speaks, which a CLI reads to
+  explain a `404` or an unknown-member `422`. A `dev` CLI is never too old
+  (session-v1.md).
 - It asks for a server nonce in each proof only when told to (the `RequireNonce`
   option), so a test can check that the CLI sends one. The nonce changes every 5
   minutes, and the one before still works.
@@ -242,6 +243,6 @@ rate-limit (no `429`), or fail a provider's own prompt (`PROMPT_DENIED`,
 
 ## Open questions
 
-- **Q1. Ship `fakebroker` in releases?** (a) No, `go install` only.
-  (b) Yes, as a separate archive, for CI and self-hosted broker authors on machines
-  without Go. Answered: (b), 2026-12-09.
+- **Q1. Ship `fakebroker` in releases?** (a) No, `go install` only: its users are
+  CI and broker authors, who have Go. (b) Yes, as a separate archive, for machines
+  without Go. Answered: (a), 2026-12-25.

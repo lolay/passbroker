@@ -333,7 +333,8 @@ func unnumbered() func(http.Handler, func()) http.Handler {
 }
 
 // mutants are one for each area of the suite, one for its schema check, one for
-// where a failure is reported, and one for an admin's revoke.
+// where a failure is reported, one for an admin's revoke and one for the version
+// on a 404.
 func mutants() map[string]mutant {
 	return map[string]mutant{
 		"a browser isn't sent to the docs": {area: "Public", fails: "docs", wrap: onRequest(func(r *http.Request) bool {
@@ -350,6 +351,17 @@ func mutants() map[string]mutant {
 			r.Header.Set("User-Agent", "passbroker/999.0.0")
 			return true
 		})},
+		"a missing operation says no version": {
+			area: "Versions", fails: "an_operation_it_doesn't_have_is_a_404_with_its_version",
+			says: "Passbroker-Contract",
+			wrap: onResponse(func(r *http.Request, got *httptest.ResponseRecorder) bool {
+				if !strings.HasSuffix(r.URL.Path, "/no-such-operation") {
+					return false
+				}
+				got.Header().Del("Passbroker-Contract")
+				return true
+			}),
+		},
 		"asks never expire": {
 			area: "Lifecycle", fails: "PENDING_to_EXPIRED",
 			wrap: replace(`"error":"expired_token"`, `"error":"authorization_pending"`),

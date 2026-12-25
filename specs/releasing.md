@@ -1,8 +1,10 @@
 # Releasing passbroker
 
 Status: built, not yet released (roadmap m2.s4). The workflows, scripts and
-goreleaser config are in place and a snapshot builds all six archives; `v0.1.0`
-waits for the three secrets and the first Release dispatch.
+goreleaser config are in place and a snapshot builds all six archives. `v0.1.0`, the
+first release, also carries the session/v1 contract, the fake broker and the
+conformance suite, as source at the tag ([roadmap.md](roadmap.md) H2); it waits for
+the three secrets and the first Release dispatch.
 
 Maintainer guide for cutting a release of the `passbroker` CLI on
 `lolay/passbroker`. The design is [cli.md](cli.md) "Distribution", and the target
