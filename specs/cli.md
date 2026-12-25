@@ -1,7 +1,10 @@
 # passbroker CLI
 
-Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Nothing is built
-yet: the commands arrive from roadmap m2.
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far
+(roadmap m2): the root command with `--help`, `--version`, `--quiet`, `--no-color`,
+`help`, `completion` and `man`. `status`, `start`, `add`, `extend`, `end`, `token`,
+`config` and `serve` are stubs until m4: they take any arguments, and any flags
+after the command name, and exit `3` with `not built yet`. Everything else below is planned.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the
 person's identity at each provider for a short, approved, revocable grant. It speaks
@@ -429,7 +432,7 @@ a reason (F6), so the session's terminal says why access stopped.
 | `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml`, a grant past the maximum (decided 2026-12-21, matching triage), a CLI older than the broker accepts (`cli-too-old`) | all |
 | `4` | `doctor` found a failure (`[✗]`); warnings alone exit `0` | `doctor` |
 | `5` | Refused: the broker won't accept asks for this reason (an organization or member refusal, or every provider asked for paused; F8). Retrying won't help; tell the person (decided 2026-12-10) | `start`, `try`, `add`, `extend`, `status --wait` |
-| `130` | Interrupted | all |
+| `130` | Interrupted (Ctrl-C or `SIGTERM`) | all |
 
 `--json` doesn't change the code.
 
@@ -461,7 +464,10 @@ a reason (F6), so the session's terminal says why access stopped.
   from (Language). Never a token; it goes through `redact` like every other line.
 - **Version**: `passbroker 0.3.1+abc1234 (412)`, baked by `-ldflags -X`
   (ghx's `buildinfo`).
-- **Errors name the fix**: `gcp not granted; run passbroker add gcp`.
+- **Errors name the fix**: `gcp not granted; run passbroker add gcp`. An error is
+  plain lines on stderr, never a styled block. A bad command line ends with `run
+  passbroker <command> --help for usage`, and an unknown help topic with `run
+  passbroker help`.
 - **Redaction**: every error and log line goes through a `redact` package (ghx's,
   copied); no token is ever printed except by `token`.
 

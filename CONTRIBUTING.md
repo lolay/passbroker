@@ -59,6 +59,9 @@ session/v1 always starts here.
 - Match the surrounding code, keep functions small, and wrap errors with context
   (`fmt.Errorf("...: %w", err)`).
 - New behavior needs tests, beside the code as `_test.go` files.
+- The files in `internal/cli/testdata/` hold the CLI's output. After a change that
+  is meant to alter it, rewrite them with `go test ./internal/cli -update` and read
+  the diff.
 - Tests never touch the network or your real home directory.
 - Keep it cross-platform: build paths with `filepath`.
 

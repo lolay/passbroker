@@ -1,7 +1,7 @@
 # Roadmap
 
-Status: approved 2026-12-24 (the Owner's review). m1 is done; m2 is being built (s1
-and s2 are done, s3 and s4 are not). Owner: not needed.
+Status: approved 2026-12-24 (the Owner's review). m1 is done; m2 is being built (s1,
+s2 and s3 are done, s4 is not). Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -160,7 +160,7 @@ Makefile with the standard verbs (`help`, `init`, `doctor`, `build`, `lint`,
 (triage's set with gosec), `govulncheck`, `ci.yml` on pull requests (drafts
 included) running `make ci` and `make doctor STRICT=1`. Check: green CI on the PR.
 
-#### ⬜ s3 - Root command
+#### ✅ s3 - Root command
 
 cobra + fang root with `--version`/`-v` (`passbroker 0.1.0+abc1234 (12)`), `help`,
 `completion`, `man`, `--quiet`, `--no-color`; every m4 command present as a stub
