@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 
-	"charm.land/fang/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -48,25 +47,22 @@ func exitCode(ctx context.Context, err error, started bool) int {
 	return exitFailed
 }
 
-// errorPrinter returns fang's error handler. It writes the error as plain
-// lines, which an agent reads as they are, in place of fang's styled block,
-// and names the help to read after a usage error.
-func errorPrinter(root *cobra.Command, args []string, started *bool) fang.ErrorHandler {
-	return func(w io.Writer, _ fang.Styles, err error) {
-		// The person interrupted; there is nothing to tell them.
-		if errors.Is(err, context.Canceled) {
-			return
-		}
-		// A failed write to stderr has nowhere else to be reported.
-		_, _ = fmt.Fprintln(w, strings.TrimRight(err.Error(), "\n"))
-		if *started {
-			return
-		}
-		// Find returns the deepest command it matched, even with an error.
-		cmd, _, _ := root.Find(args)
-		if cmd == nil {
-			cmd = root
-		}
-		_, _ = fmt.Fprintf(w, "run %s --help for usage\n", cmd.CommandPath())
+// printError writes err as plain lines, which an agent reads as they are, and
+// names the help to read after a usage error.
+func printError(w io.Writer, root *cobra.Command, args []string, started bool, err error) {
+	// The person interrupted; there is nothing to tell them.
+	if errors.Is(err, context.Canceled) {
+		return
 	}
+	// A failed write to stderr has nowhere else to be reported.
+	_, _ = fmt.Fprintln(w, strings.TrimRight(err.Error(), "\n"))
+	if started {
+		return
+	}
+	// Find returns the deepest command it matched, even with an error.
+	cmd, _, _ := root.Find(args)
+	if cmd == nil {
+		cmd = root
+	}
+	_, _ = fmt.Fprintf(w, "run %s --help for usage\n", cmd.CommandPath())
 }

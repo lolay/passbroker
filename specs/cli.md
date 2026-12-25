@@ -63,8 +63,8 @@ passbroker serve                      (hidden: started by start, stopped by end)
 Global flags: `--account`, `--config-dir`, `--quiet`, `--verbose`, `--no-color` (and `NO_COLOR`), `--locale`, `-h`/`--help`,
 `-v`/`--version`. `start` and `add` also take the tool config flags ("Where the tools'
 config goes"). Providers are positional and lower-case catalog ids (`gcp`,
-`aws`, `azure`, `github`, `databricks`, `kubernetes`, ...). Because fang adds `help`,
-`completion` and `man`, no provider may take those names.
+`aws`, `azure`, `github`, `databricks`, `kubernetes`, ...). Because `help`,
+`completion` and `man` are commands, no provider may take those names.
 
 **`--for`** sets the grant: how long the session can keep getting fresh tokens, not
 the life of any one token (`serve` renews those inside it). It takes a Go duration
@@ -180,7 +180,7 @@ protocols (decided 2026-12-21; the adapters write these flags into the tools' co
 ### `doctor`
 
 A triage-style board (`[✓] [!] [✗] [ℹ]`): binary version and update, the broker's
-session/v1 version and whether this CLI fits it ([session-v1.md](session-v1.md)
+session/v1 version beside this CLI's ([session-v1.md](session-v1.md)
 "Which CLI works with which broker"), platform
 detection and attestation, broker reachable and clock skew under 60s, state
 directory permissions, `serve` alive and its socket, each installed hook pointing at
@@ -490,6 +490,11 @@ a reason (F6), so the session's terminal says why access stopped.
   plain lines on stderr, never a styled block. A bad command line ends with `run
   passbroker <command> --help for usage`, and an unknown help topic with `run
   passbroker help`.
+- **The terminal is never asked anything**, its colors included: an agent's pty
+  often never answers, and the command would stall and leave the question in its
+  output. Help is cobra's plain text. A little color is fine only where it's chosen
+  without a query. A test runs `--help` and a bad command on a pty that never
+  answers.
 - **Redaction**: every error and log line goes through a `redact` package (ghx's,
   copied); no token is ever printed except by `token`.
 
@@ -514,7 +519,7 @@ message bundles.
   `messages.fr.go` are full, region-neutral bundles; `es-MX`, `fr-CA` and `fr-FR`
   overlays are allowed and start empty. Every human message has a stable key; CI fails
   if `es` or `fr` misses a key that `en` has.
-- **Man pages:** fang generates `passbroker.1` from the command tree, once per locale
+- **Man pages:** `passbroker man` (mango-cobra) generates `passbroker.1` from the command tree, once per locale
   from that locale's bundle: `man/man1/passbroker.1`, `man/es/man1/passbroker.1`,
   `man/fr/man1/passbroker.1`. A parity test checks each translated page has the same
   sections, commands and flags as the English one. `man -L fr passbroker` finds it.
@@ -697,7 +702,7 @@ as [releasing.md](releasing.md) describes it:
 
 ## Stack
 
-Go (pinned in `.go-version` to the latest patch of the line triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
+Go (pinned in `.go-version` to the latest patch of the line triage and ghx use), cobra (no styled help; `mango-cobra` for the man page), `log/slog`, testify, pterm's
 `AreaPrinter` for the live area, go-pretty tables (`StyleLight`), `goccy/go-yaml`,
 `oapi-codegen` types for session/v1, golangci-lint v2
 with gosec, `govulncheck` blocking; for the contract, Redocly lint (Node, a build

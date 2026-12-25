@@ -3,13 +3,10 @@ package cli_test
 import (
 	"bytes"
 	"context"
-	"io"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/lolay/passbroker/internal/cli"
 )
@@ -134,37 +131,20 @@ func TestRun_Interrupted(t *testing.T) {
 	assert.Empty(t, out.String())
 }
 
-// Not parallel: it forces color through the environment.
+// Not parallel: it asks for color through the environment. Nothing passbroker
+// prints has any, so --no-color and NO_COLOR have nothing to strip.
 func TestRun_NoColor(t *testing.T) {
 	t.Setenv("CLICOLOR_FORCE", "1")
 
-	colored := run(t, "--help")
-	require.Equal(t, 0, colored.code)
-	require.Contains(t, colored.stdout, "\x1b[", "forced color should reach the help")
+	for _, line := range []string{"--help", "--no-color --help", "--help --no-color", "start -h --no-color"} {
+		t.Run(line, func(t *testing.T) {
+			got := run(t, strings.Fields(line)...)
 
-	t.Run("--no-color", func(t *testing.T) {
-		for _, args := range [][]string{{"--no-color", "--help"}, {"--help", "--no-color"}, {"start", "-h", "--no-color"}} {
-			got := run(t, args...)
-
-			assert.Equal(t, 0, got.code, args)
-			assert.Contains(t, got.stdout, "--quiet", args)
-			assert.NotContains(t, got.stdout, "\x1b", args)
-		}
-	})
-	t.Run("NO_COLOR", func(t *testing.T) {
-		t.Setenv("NO_COLOR", "1")
-
-		got := run(t, "--help")
-
-		assert.Equal(t, 0, got.code)
-		assert.Contains(t, got.stdout, "--quiet")
-		assert.NotContains(t, got.stdout, "\x1b")
-	})
-	t.Run("--no-color=false", func(t *testing.T) {
-		got := run(t, "--no-color=false", "--help")
-
-		assert.Contains(t, got.stdout, "\x1b[")
-	})
+			assert.Equal(t, 0, got.code)
+			assert.Contains(t, got.stdout, "--no-color")
+			assert.NotContains(t, got.stdout, "\x1b")
+		})
+	}
 }
 
 func TestRun_Completion(t *testing.T) {
@@ -185,37 +165,19 @@ func TestRun_Completion(t *testing.T) {
 	}
 }
 
-// Not parallel: fang's man command writes to os.Stdout, which this swaps.
 func TestRun_Man(t *testing.T) {
-	var got result
-	page := captureStdout(t, func() { got = run(t, "man") })
+	t.Parallel()
+
+	got := run(t, "man")
 
 	assert.Equal(t, 0, got.code)
 	assert.Empty(t, got.stderr)
 	// The heading carries today's date, so there is no golden file.
-	assert.True(t, strings.HasPrefix(page, ".TH PASSBROKER 1 "), "page starts %.40q", page)
+	assert.True(t, strings.HasPrefix(got.stdout, ".TH PASSBROKER 1 "), "page starts %.40q", got.stdout)
+	// The help's line breaks are not the page's paragraphs.
+	assert.Contains(t, got.stdout, "AWS and other providers, for a short grant")
 	for _, command := range []string{"status", "start", "add", "extend", "end", "token", "config"} {
-		assert.Contains(t, page, `\fB`+command+`\fP`)
+		assert.Contains(t, got.stdout, `\fB`+command+`\fP`)
 	}
-	assert.NotContains(t, page, `\fBserve\fP`, "serve is hidden")
-}
-
-// captureStdout returns what fn writes to os.Stdout.
-func captureStdout(t *testing.T, fn func()) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	orig := os.Stdout
-	os.Stdout = w
-	t.Cleanup(func() { os.Stdout = orig })
-
-	done := make(chan string)
-	go func() {
-		b, _ := io.ReadAll(r)
-		done <- string(b)
-	}()
-	fn()
-	os.Stdout = orig
-	require.NoError(t, w.Close())
-	return <-done
+	assert.NotContains(t, got.stdout, `\fBserve\fP`, "serve is hidden")
 }
