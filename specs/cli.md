@@ -667,7 +667,7 @@ Copy ghx's release design ([ghx specs/releasing.md](https://github.com/lolay/ghx
 
 ## Stack
 
-Go (the `.go-version` triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
+Go (pinned in `.go-version` to the latest patch of the line triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
 `AreaPrinter` for the live area, go-pretty tables (`StyleLight`), `goccy/go-yaml`,
 `oapi-codegen` types for session/v1, golangci-lint v2
 with gosec, `govulncheck` blocking. Layout: `cmd/passbroker`, `cmd/fakebroker`,
@@ -682,7 +682,8 @@ does something the core verb can't:
 
 | Target | Does |
 |---|---|
-| `build` | `go build -o bin/ ./cmd/...`: `bin/passbroker` and `bin/fakebroker` in one compile |
+| `build` | `go build -o bin/ ./cmd/...`, stamped with the build version ([Output](#output)): `bin/passbroker` and `bin/fakebroker` in one compile |
+| `vuln` | `govulncheck ./...`, part of `ci` |
 | `fake-run` | `build`, then serves the fake on `127.0.0.1:8787` with `FAKE_ARGS`, in its own `##@ Fake broker` section ([fake-broker.md](fake-broker.md)) |
 
 No per-binary build or test targets: it's one Go module, both binaries compile

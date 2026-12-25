@@ -1,0 +1,13 @@
+# Agent worktrees
+/.claude/worktrees/
+
+# Scratch and doctor logs
+/.scratch/
+/.triage/
+
+# Build output
+/bin/
+/dist/
+*.test
+*.out
+.DS_Store

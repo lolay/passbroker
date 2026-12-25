@@ -1,0 +1,63 @@
+# CI gate for pull requests, drafts included. The `ci` job runs `make ci` and
+# `make doctor STRICT=1` on the Go pinned in .go-version; the `floor` job builds
+# and tests on the oldest Go the module supports, the go line in go.mod.
+name: ci
+
+on:
+  pull_request:
+
+# One run per ref: a newer push cancels the run it supersedes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: make ci, make doctor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: .go-version
+          cache: true
+          cache-dependency-path: go.sum
+
+      # For the doctor only; nothing here releases.
+      - name: Install goreleaser
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: v2.20.7
+          install-only: true
+
+      # Installs triage, puts it on PATH and runs the default profile.
+      - name: Install triage
+        uses: lolay/triage-action@v0.5
+
+      - name: make doctor
+        run: make doctor STRICT=1
+
+      - name: make ci
+        run: make ci
+
+  floor:
+    name: build, test (oldest supported Go)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: go build
+        run: go build ./...
+
+      - name: go test
+        run: go test ./...
