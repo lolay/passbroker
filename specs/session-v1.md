@@ -757,7 +757,7 @@ refusal: a `START` that binds in a refused org ends at once with its `endReason`
 operation 5 fails up front, a mixed ask declines the paused provider with
 `PAUSED_BY_ORG`, and a pause or suspend sends `revoked` with its reason, which
 operation 3 then carries too. The `Person` interface revokes a session as the person
-or as an admin, and gains the hooks to cause them (suspend a member, pause a
+or as an admin, and gains the hooks to cause each refusal (suspend a member, pause a
 provider or every provider, suspend the org, each with its undo), and one to make a
 provider refuse to mint, for `provider-refused`. It also covers grant length: a
 `grant_seconds` past 129600 fails, an `ADD` past the session's `maxGrantSeconds`

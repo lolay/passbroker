@@ -68,7 +68,7 @@ func (s *suite) events(t *testing.T) {
 	t.Run("revoked", func(t *testing.T) {
 		m := s.active(t)
 		e := m.watch(t, "")
-		before := e.snapshot(t)
+		before := event[map[string]any](t, e, "session")["session"]
 		s.revokeSession(t, m)
 		got := revoked(t, e, before)
 		require.Equal(t, gen.SessionStateREVOKED, got.Session.State)
@@ -83,7 +83,7 @@ func (s *suite) events(t *testing.T) {
 	t.Run("revoked by an admin", func(t *testing.T) {
 		m := s.active(t)
 		e := m.watch(t, "")
-		before := e.snapshot(t)
+		before := event[map[string]any](t, e, "session")["session"]
 		s.revokeSessionAsAdmin(t, m)
 		got := revoked(t, e, before)
 		require.Equal(t, gen.SessionStateREVOKED, got.Session.State)
@@ -91,6 +91,8 @@ func (s *suite) events(t *testing.T) {
 		require.NotNil(t, got.RevokedBy)
 		require.Equal(t, gen.SessionRevokedEventRevokedByADMIN, *got.RevokedBy)
 		require.Nil(t, got.RevokedFrom, "where an admin was isn't the machine's business")
+		b, open := e.read(t)
+		require.False(t, open, "the stream closes: %v", b)
 	})
 
 	t.Run("resumed from the last event seen", func(t *testing.T) {
@@ -110,7 +112,7 @@ func (s *suite) events(t *testing.T) {
 
 // revoked is the next revoked event. It carries no email address beside its
 // session, and none in it that the session, as before, didn't have already.
-func revoked(t *testing.T, e *stream, before gen.Session) gen.SessionRevokedEvent {
+func revoked(t *testing.T, e *stream, before any) gen.SessionRevokedEvent {
 	t.Helper()
 	members := until[map[string]any](t, e, "revoked")
 	raw, err := json.Marshal(members)

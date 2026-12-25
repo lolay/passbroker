@@ -4,7 +4,8 @@ Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built (road
 m3 s2 to s4): every session/v1 route, the person's side as Go methods, a control API
 and an approve page, the scenarios, the flags, `--tls` and `make fake-run`, and it
 passes the conformance suite. Planned:
-real tokens (`--provider-source`, m5). `--state` isn't planned.
+real tokens (`--provider-source`, m5) and the releases' `fakebroker` archive.
+`--state` isn't planned.
 
 A broker that speaks [session/v1](session-v1.md) from memory, so the CLI can be
 built, tested and demoed without the commercial service, a Passbroker account, a
