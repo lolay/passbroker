@@ -338,7 +338,8 @@ The caller's own session (a singleton: the credential names it). `200` with
 gets `304` when nothing changed.
 
 While the access token lasts, a revoked or ended session still answers this call
-`200` with its `state`; calls that act on the session answer `403` `session-over`.
+`200` with its `state`; calls that act on the session answer `403` `session-over`
+(operation 5 excepted, on a session a still-standing refusal revoked: "Refusals").
 It says why access stopped, as the stream does (Q15). A grant an organization action
 revoked has `revokedReason` and `helpUrl`. A session an organization action revoked
 has the `revoked` event's `reason` as `revokedReason`, and its `helpUrl`: on the

@@ -572,7 +572,8 @@ paths:
             `session-over`; a refusal: `org-suspended`, `org-paused`,
             `member-suspended`, or `provider-paused` when every provider asked for
             is paused; or `grant-not-active` (`provider`) for an `EXTEND` that names
-            one with no live grant.
+            one with no live grant. A session an organization action revoked, and
+            still refuses, answers with the refusal, not `session-over`.
           headers:
             Passbroker-Contract:
               $ref: "#/components/headers/PassbrokerContract"

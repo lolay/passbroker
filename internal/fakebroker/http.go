@@ -192,7 +192,8 @@ func (b *Broker) enter(t *accessToken, u use) (now time.Time, err error) {
 		err = sessionOver(s)
 	case !takesExpired && !now.Before(t.expiresAt):
 		err = unauthorized(gen.ProblemTypeAboutBlank, "invalid_token", "the access token has expired")
-	case u == useAsk && s.state == gen.SessionStateREVOKED && b.refusal(s.organization, s.person) != "":
+	case u == useAsk && s.state == gen.SessionStateREVOKED && s.revokedReason != "" &&
+		b.refusal(s.organization, s.person) != "":
 		err = newProblem(gen.ProblemType(helpURL(string(b.refusal(s.organization, s.person)))), "")
 	case (u == useLive || u == useAsk) && s.over():
 		err = sessionOver(s)

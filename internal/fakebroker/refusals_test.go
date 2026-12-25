@@ -222,3 +222,17 @@ func TestRefusal_AskOnARevokedSessionNamesTheRefusal(t *testing.T) {
 		})
 	}
 }
+
+// A session the person revoked stays session-over, whatever the organization
+// refuses afterwards.
+func TestRefusal_PersonRevokedSessionStaysSessionOver(t *testing.T) {
+	t.Parallel()
+	const add = `{"kind":"ADD","providers":[{"provider":"aws","grantSeconds":60}]}`
+
+	s := newServer(t, fakebroker.Options{})
+	m := started(t, s, "gcp")
+	require.NoError(t, s.RevokeSession(s.Sessions()[0].Session.Name, gen.SessionRevokedEventRevokedFromPHONE))
+	require.NoError(t, s.Refuse(fakebroker.Refusal{Reason: gen.RefusalReasonORGPAUSED}))
+
+	m.createAsk("k1", add).problem(http.StatusForbidden, gen.ProblemType(problems+"session-over"))
+}
