@@ -13,6 +13,10 @@ graph LR
     ci --> lint
     ci --> test
     ci --> vuln
+    ci --> openapi-breaking
+    lint --> openapi-lint
+    lint --> openapi-compat
+    lint --> generate-check
     pre-commit -.-> ci
     man --> build
     snapshot -.-> man
@@ -22,6 +26,7 @@ graph LR
     doctor
     format
     clean
+    generate
     bump
     release-check
     publish-formula
@@ -39,17 +44,30 @@ Solid arrows are prerequisites, run in order. The dotted arrows are an alias
 | Target | Description |
 |--------|-------------|
 | `help` | List targets (the default goal) |
-| `init` | `go mod download`, the tools included; safe to re-run |
+| `init` | `npm ci` when `node_modules/` is missing or stale, then `go mod download`, the tools included; safe to re-run |
 | `doctor` | Read-only: `triage` against [`triage.yaml`](./triage.yaml); `MODE=default\|release`, `STRICT=1` |
 | `build` | `go build -ldflags "-X ..." -o bin/ ./cmd/...`, stamped with the build version (below) |
-| `lint` | `golangci-lint fmt --diff`, `go mod tidy -diff`, `go vet`, `golangci-lint run`; writes nothing |
+| `lint` | `openapi-lint`, `openapi-compat` and `generate-check` (below), then `golangci-lint fmt --diff`, `go mod tidy -diff`, `go vet`, `golangci-lint run`; writes nothing in the tree |
 | `format` | `golangci-lint fmt` (gofmt, goimports) and `go mod tidy` |
 | `test` | `go test -race -cover ./...` (the race detector needs a C compiler) |
 | `vuln` | `govulncheck ./...`; a vulnerability the code calls fails it. Reads <https://vuln.go.dev> |
-| `ci` | `build`, `lint`, `test`, `vuln`: the full pre-push gate |
+| `ci` | `build`, `lint`, `test`, `vuln`, `openapi-breaking`: the full pre-push gate |
 | `pre-commit` | Alias of `ci` |
 | `man` | `build`, then write `man/man1/passbroker.1` from the binary, dated by the commit |
 | `clean` | Remove `bin/`, `dist/` and the generated man page |
+
+### Contract
+
+[`openapi/session-v1.yaml`](./openapi/session-v1.yaml) is the session/v1 contract;
+[`specs/session-v1.md`](./specs/session-v1.md) explains it.
+
+| Target | Description |
+|--------|-------------|
+| `generate` | Write the Go types (types only, no server or client) to `internal/broker/gen/types.gen.go`, configured by `internal/broker/gen/oapi-codegen.yaml`. Commit the result |
+| `generate-check` | Fail if `generate` would change that file; writes nothing in the tree ([`scripts/check-generated.sh`](./scripts/check-generated.sh)) |
+| `openapi-lint` | `redocly lint` with [`redocly.yaml`](./redocly.yaml): the `recommended-strict` rules, warnings failing |
+| `openapi-compat` | [`scripts/check-compat.sh`](./scripts/check-compat.sh): [`compat.yaml`](./compat.yaml)'s `contract` equals the document's `info.version`, and both values are `MAJOR.MINOR.PATCH` |
+| `openapi-breaking` | [`scripts/check-breaking.sh`](./scripts/check-breaking.sh): `oasdiff breaking` against the highest `vMAJOR.MINOR.PATCH` tag that `HEAD` contains and that has the document; passes while there is none. Levels in `openapi/oasdiff-severity.txt`. A shallow clone fails it in CI and warns elsewhere |
 
 ### GitHub
 
@@ -92,9 +110,17 @@ These change things outside the working tree, so each refuses to run without its
 
 `golangci-lint`, `govulncheck` and `oapi-codegen` are `tool` dependencies in
 [`go.mod`](./go.mod), run with `go tool <name>`, so their versions are pinned
-there and nothing else needs installing. The first run compiles them, which takes
-a few minutes. Update one with `go get -tool <package>@<version>`. No target runs
-`oapi-codegen` yet. Lint rules are in [`.golangci.yml`](./.golangci.yml).
+there. The first run compiles them, which takes a few minutes. Update one with
+`go get -tool <package>@<version>`. Lint rules are in
+[`.golangci.yml`](./.golangci.yml).
+
+`oasdiff` is run with `go run <package>@<version>`, so it shares no dependency
+with the module; its version is `OASDIFF` in the [`Makefile`](./Makefile).
+
+Redocly (`@redocly/cli`), the OpenAPI linter, is the one npm package: pinned
+exactly in [`package.json`](./package.json) with its lockfile, installed by
+`npm ci` when a target needs it, and run with its telemetry and update notice off.
+It needs Node 22.13 or later and npm 10 or later.
 
 ## Go versions
 
@@ -122,7 +148,7 @@ A build that skips the Makefile (`go build`, `go run`, `go install`) reads `dev`
 
 ## `make doctor`
 
-`triage.yaml` checks `git`, `go` and `goreleaser`. Install triage with
+`triage.yaml` checks `git`, `go`, `node`, `npm` and `goreleaser`. Install triage with
 `brew install lolay/tap/triage`.
 
 ## CI map
@@ -136,5 +162,5 @@ supersedes), with read-only `contents` permission.
 
 | Job | Go | Runs |
 |-----|----|------|
-| `make ci, make doctor` | the pin (`.go-version`) | installs goreleaser (install only) and triage, then `make doctor STRICT=1`, `make release-check` and `make ci` |
+| `make ci, make doctor` | the pin (`.go-version`) | checks out all history and tags, sets up Node 24, installs goreleaser (install only) and triage, then `make doctor STRICT=1`, `make release-check`, `make ci` and `make snapshot` |
 | `build, test (oldest supported Go)` | the floor (`go.mod`) | `go build ./...`, `go test ./...` |

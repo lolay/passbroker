@@ -3,10 +3,12 @@
 #
 # `make doctor` runs the default profile; `make doctor STRICT=1` makes warnings
 # fail, which CI does. golangci-lint, govulncheck and oapi-codegen are `tool`
-# dependencies in go.mod, so Go is all they need.
+# dependencies in go.mod, and the Makefile runs oasdiff with `go run`, so Go is all
+# they need. Redocly, the OpenAPI linter, is in package.json and needs node and
+# npm.
 #
 # Profile hierarchy:
-#   base    - git + go
+#   base    - git + go + node + npm
 #   default - extends base, adds goreleaser
 #   release - same as default
 
@@ -23,6 +25,13 @@ base:
         version: ">=1.26.0"
         recommended_from: .go-version
         hint: https://go.dev/dl
+      - tool: node
+        # Floor: engines.node in package.json (change both together).
+        version: ">=22.13.0"
+        hint: https://nodejs.org
+      - tool: npm
+        version: ">=10"
+        hint: comes with Node
 
 default:
   extends: [base]

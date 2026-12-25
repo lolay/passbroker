@@ -13,16 +13,18 @@ build and test loop, and what we expect of a pull request.
 ## Setup
 
 You need Git, make, a C compiler (the tests run with the race detector, which
-needs cgo) and Go: the version in [`.go-version`](./.go-version) is the
-one we build and test with, and the `go` line in [`go.mod`](./go.mod) is the
-oldest that builds passbroker. The linter and the vulnerability scanner come with
-the module. The release targets also need
+needs cgo), Go and Node. For Go, the version in [`.go-version`](./.go-version) is
+the one we build and test with, and the `go` line in [`go.mod`](./go.mod) is the
+oldest that builds passbroker. Node (22.13 or later, with npm 10 or later) runs
+one build tool, the OpenAPI linter pinned in [`package.json`](./package.json). The
+Go linter, the code generator and the vulnerability scanner come with the module,
+and `make` fetches the rest. The release targets also need
 [goreleaser](https://goreleaser.com) and Python 3.
 
 ```sh
 git clone https://github.com/lolay/passbroker.git
 cd passbroker
-make init      # download Go modules, the tools included
+make init      # download Go modules and npm packages, the tools included
 make doctor    # check your environment (needs triage and goreleaser)
 ```
 
@@ -40,7 +42,8 @@ reference.
 make build     # compile bin/passbroker
 make test      # go test -race -cover ./...
 make format    # apply gofmt and goimports, tidy go.mod
-make ci        # build, lint, test, vuln: run it before you push
+make generate  # rewrite the Go types after changing openapi/session-v1.yaml
+make ci        # everything CI runs: run it before you push
 ```
 
 CI runs `make ci`, `make doctor STRICT=1` and `make release-check` on every pull
@@ -53,7 +56,8 @@ The specs in [`specs/`](./specs) describe the product as built plus what's next:
 [`fake-broker.md`](./specs/fake-broker.md) and
 [`roadmap.md`](./specs/roadmap.md). A pull request that changes behavior changes
 the spec with it, or says in its description why it doesn't. A change to
-session/v1 always starts here.
+session/v1 always starts here, in
+[`openapi/session-v1.yaml`](./openapi/session-v1.yaml) and its spec together.
 
 ## Making changes
 

@@ -13,6 +13,7 @@ SHELL := bash
 .DEFAULT_GOAL := help
 
 .PHONY: help init doctor build lint format test vuln ci pre-commit clean \
+        generate generate-check openapi-lint openapi-compat openapi-breaking \
         gh-runs-list gh-runs-watch gh-runs-status bump man snapshot \
         release-check publish-formula publish-scoop release
 
@@ -36,6 +37,18 @@ BUILDINFO_PKG := github.com/lolay/passbroker/internal/buildinfo
 LDFLAGS       := -X $(BUILDINFO_PKG).Version=$(RELEASE) \
                  -X $(BUILDINFO_PKG).Sha=$(SHA) \
                  -X $(BUILDINFO_PKG).BuildCode=$(BUILD_CODE)
+
+# The session/v1 contract and its tools. Redocly is pinned in package.json and
+# its lockfile; oasdiff here, run with `go run` so it shares no dependency with
+# go.mod; oapi-codegen is a go.mod tool. The paths are also in scripts/.
+OPENAPI    := openapi/session-v1.yaml
+GEN_CONFIG := internal/broker/gen/oapi-codegen.yaml
+GEN_OUT    := internal/broker/gen/types.gen.go
+OASDIFF    := go run github.com/oasdiff/oasdiff@v1.46.0
+REDOCLY    := node_modules/.bin/redocly
+NPM_STAMP  := node_modules/.package-lock.json
+export REDOCLY_TELEMETRY := off
+export REDOCLY_SUPPRESS_UPDATE_NOTICE := true
 
 # Release builds (goreleaser) take these three values from the environment, so
 # goreleaser runs only through the targets below that pass them.
@@ -78,7 +91,7 @@ fi
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_.-]+:.*?##/ {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2} /^##@/ {printf "\n\033[1m%s\033[0m\n", substr($$0,5)}' $(MAKEFILE_LIST)
 
-init: ## Download Go modules, the build and lint tools included
+init: $(NPM_STAMP) ## Download Go modules and npm packages, the tools included
 	go mod download
 
 doctor: ## Check the dev environment with triage (MODE=default|release, STRICT=1)
@@ -90,7 +103,7 @@ doctor: ## Check the dev environment with triage (MODE=default|release, STRICT=1
 build: ## Compile every command into bin/, stamped with the build version
 	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/ ./cmd/...
 
-lint: ## Static checks: format and go.mod drift, go vet, golangci-lint
+lint: openapi-lint openapi-compat generate-check ## Static checks: the contract, format and go.mod drift, go vet, golangci-lint
 	go tool golangci-lint fmt --diff
 	go mod tidy -diff
 	go vet ./...
@@ -106,7 +119,7 @@ test: ## Run all tests (race detector on; prints per-package coverage)
 vuln: ## Scan for known vulnerabilities (govulncheck)
 	go tool govulncheck ./...
 
-ci: build lint test vuln ## Full pre-push gate: build, lint, test, vuln (what CI runs)
+ci: build lint test vuln openapi-breaking ## Full pre-push gate: build, lint, test, vuln, openapi-breaking (what CI runs)
 
 pre-commit: ci ## Local gate before committing or pushing (alias of ci)
 
@@ -117,6 +130,27 @@ man: build ## Write the man page to man/man1/passbroker.1
 
 clean: ## Remove build artifacts (bin/, dist/, the generated man page)
 	rm -rf $(BIN_DIR) $(DIST_DIR) $(MAN_DIR)/man1/passbroker.1
+
+##@ Contract
+
+generate: ## Write the Go types from the OpenAPI document
+	go tool oapi-codegen -config $(GEN_CONFIG) -o $(GEN_OUT) $(OPENAPI)
+
+generate-check: ## Fail if `make generate` would change the Go types; writes nothing
+	scripts/check-generated.sh
+
+openapi-lint: $(NPM_STAMP) ## Lint the OpenAPI document (Redocly)
+	$(REDOCLY) lint
+
+openapi-compat: ## Check compat.yaml against the document's info.version
+	scripts/check-compat.sh
+
+openapi-breaking: ## Fail on a change that breaks the last release tag (oasdiff)
+	scripts/check-breaking.sh $(OASDIFF)
+
+# Installs exactly what package-lock.json pins, again when either file changes.
+$(NPM_STAMP): package.json package-lock.json
+	npm ci --include=dev --ignore-scripts --no-fund --no-audit
 
 ##@ GitHub
 

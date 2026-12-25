@@ -1,0 +1,12 @@
+{
+  "name": "passbroker-tools",
+  "private": true,
+  "description": "Build tools that aren't Go: the OpenAPI linter. Nothing here ships.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.98.0"
+  }
+}

@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+# `make generate`: Go types only from openapi/session-v1.yaml, no server or client.
+# The output path is the Makefile's (and scripts/check-generated.sh's) -o, which a
+# path set here would override.
+package: gen
+generate:
+  models: true
+compatibility:
+  # A required readOnly member is a plain field, not a pointer.
+  disable-required-readonly-as-pointer: true
+  # Constant names stay put when an enum gains a value another enum has.
+  always-prefix-enum-values: true
+output-options:
+  name-normalizer: ToCamelCaseWithInitialisms

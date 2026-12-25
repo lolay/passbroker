@@ -1,0 +1,8 @@
+# `make openapi-lint`: Redocly's recommended rules on the public contract, every
+# warning raised to an error.
+extends:
+  - recommended-strict
+
+apis:
+  session-v1:
+    root: openapi/session-v1.yaml

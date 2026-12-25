@@ -1,11 +1,13 @@
 # passbroker CLI
 
-Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far
-(roadmap m2): the release pipeline ([releasing.md](releasing.md), not yet
-released), and the root command with `--help`, `--version`, `--quiet`, `--no-color`,
-`help`, `completion` and `man`. `status`, `start`, `add`, `extend`, `end`, `token`,
-`config` and `serve` are stubs until m4: they take any arguments, and any flags
-after the command name, and exit `3` with `not built yet`. Everything else below is planned.
+Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far:
+the release pipeline ([releasing.md](releasing.md), not yet released) and the root
+command with `--help`, `--version`, `--quiet`, `--no-color`, `help`, `completion`
+and `man` (roadmap m2); the session/v1 types in `internal/broker/gen`, `compat.yaml`
+and the [Makefile](#makefile)'s contract targets (m3). `status`, `start`, `add`,
+`extend`, `end`, `token`, `config` and `serve` are stubs until m4: they take any
+arguments, and any flags after the command name, and exit `3` with `not built yet`.
+Everything else below is planned.
 
 The open-source CLI an agent session (or a person at a terminal) runs to borrow the
 person's identity at each provider for a short, approved, revocable grant. It speaks
@@ -377,7 +379,21 @@ and the log), clears every hook within a second of the event and confirms that t
 the broker, which turns the person's Revoking into Revoked:
 
 ```text
-✗ access revoked by alex@example.com from the Passbroker app · gcp, aws cleared
+✗ access revoked by you from the Passbroker app · gcp, aws cleared
+```
+
+When an Owner or Admin of the organization revoked someone else's session:
+
+```text
+✗ access revoked by an admin · gcp, aws cleared
+```
+
+The line names a role, never an email: who it was stays in the organization's audit
+log, not on the machine ([session-v1.md](session-v1.md) Q16). Only the event says
+the role, so when the poll fallback is what sees the revoke, the line names nobody:
+
+```text
+✗ access revoked · gcp, aws cleared
 ```
 
 The next `gcloud` call fails with the tool's own "no credentials" error; the
@@ -393,6 +409,10 @@ session brave-otter (claude, lolay/agent-images) in acme · ends 14:32
   · requestable        aws, azure
   ⊘ not-allowed        databricks   not allowed in acme
 ```
+
+`requestable` is the Session's `requestable` and `not-allowed` its `notAllowed`
+([session-v1.md](session-v1.md) operation 3). The provider catalog is the same for
+everyone, so it can't say what an organization allows.
 
 `·` joins the marks table as `requestable` (grey) (decided 2026-12-21).
 
@@ -432,7 +452,7 @@ a reason (F6), so the session's terminal says why access stopped.
 | `2` | The ask settled but nothing was granted (for `try`: denied) | `start`, `try`, `add`, `extend`, `status --wait` |
 | `3` | Usage or config error: bad flag, unknown provider, bad `.passbroker.yaml`, a grant past the maximum (decided 2026-12-21, matching triage), a CLI older than the broker accepts (`cli-too-old`) | all |
 | `4` | `doctor` found a failure (`[✗]`); warnings alone exit `0` | `doctor` |
-| `5` | Refused: the broker won't accept asks for this reason (an organization or member refusal, or every provider asked for paused; F8). Retrying won't help; tell the person (decided 2026-12-10) | `start`, `try`, `add`, `extend`, `status --wait` |
+| `5` | Refused: the broker won't accept asks for this reason (an organization or member refusal, or every provider asked for paused; F8). Retrying won't help; tell the person (decided 2026-12-10) | `start`, `try`, `add`, `extend`, `status --wait`, `token` |
 | `130` | Interrupted (Ctrl-C or `SIGTERM`) | all |
 
 `--json` doesn't change the code.
@@ -679,7 +699,8 @@ as [releasing.md](releasing.md) describes it:
 Go (pinned in `.go-version` to the latest patch of the line triage and ghx use), cobra + fang, `log/slog`, testify, pterm's
 `AreaPrinter` for the live area, go-pretty tables (`StyleLight`), `goccy/go-yaml`,
 `oapi-codegen` types for session/v1, golangci-lint v2
-with gosec, `govulncheck` blocking. Layout: `cmd/passbroker`, `cmd/fakebroker`,
+with gosec, `govulncheck` blocking; for the contract, Redocly lint (Node, a build
+tool only) and `oasdiff breaking`. Layout: `cmd/passbroker`, `cmd/fakebroker`,
 `internal/{cli,config,platform,session,broker,watch,serve,adapter/*,redact,buildinfo,fakebroker}`,
 `conformance/`, `openapi/`, `skills/`, `hooks/`, `.claude-plugin/`, `man/`.
 Tests: fakes over mocks; golden files for every flow above; fake provider binaries
@@ -693,6 +714,9 @@ does something the core verb can't:
 |---|---|
 | `build` | `go build -o bin/ ./cmd/...`, stamped with the build version ([Output](#output)): `bin/passbroker` and `bin/fakebroker` in one compile |
 | `vuln` | `govulncheck ./...`, part of `ci` |
+| `generate` | writes the session/v1 Go types (`internal/broker/gen`) from [`openapi/session-v1.yaml`](../openapi/session-v1.yaml), in the `##@ Contract` section |
+| `generate-check`, `openapi-lint`, `openapi-compat` | the types are current, the document lints clean, `compat.yaml` matches its version; part of `lint` |
+| `openapi-breaking` | `oasdiff breaking` against the last release tag, part of `ci` |
 | `man` | `build`, then writes `man/man1/passbroker.1`, dated by the commit |
 | `snapshot`, `release-check` | goreleaser's dry run into `dist/`, and its config check with the changelog fragments' ([releasing.md](releasing.md)) |
 | `fake-run` | `build`, then serves the fake on `127.0.0.1:8787` with `FAKE_ARGS`, in its own `##@ Fake broker` section ([fake-broker.md](fake-broker.md)) |

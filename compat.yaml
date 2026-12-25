@@ -1,0 +1,9 @@
+# Which CLI works with which broker (specs/session-v1.md). A broker built from
+# this release reads both values from this file.
+#
+# contract: the session/v1 version this release implements; `make openapi-compat`
+#   checks it against info.version in openapi/session-v1.yaml.
+# minimumCli: the oldest CLI such a broker accepts. It rises only for a security
+#   fix, or before v1.0.0 for a breaking change, and the changelog calls it out.
+contract: 1.0.0
+minimumCli: 0.1.0

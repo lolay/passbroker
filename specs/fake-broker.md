@@ -89,7 +89,8 @@ The fake never approves on its own unless told to. Three ways to answer an ask:
 ## Fake providers and tokens
 
 - Every provider in the catalog is "connected" for the fake person unless
-  `--not-connected databricks` or `--not-allowed aws` says otherwise.
+  `--not-connected databricks` or `--not-allowed aws` says otherwise. A
+  `--not-allowed` provider is in the Session's `notAllowed` once approved.
 - `mintToken` returns syntactically right, useless values that are easy to spot in
   logs: `ya29.FAKE-<session>-<n>` for Google, `ASIAFAKE...` for AWS,
   `gho_FAKE...` for GitHub. Lifetimes are short (`--token-ttl 2m` default) so
