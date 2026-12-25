@@ -162,5 +162,5 @@ supersedes), with read-only `contents` permission.
 
 | Job | Go | Runs |
 |-----|----|------|
-| `make ci, make doctor` | the pin (`.go-version`) | checks out all history and tags, sets up Node 24, installs goreleaser (install only) and triage, then `make doctor STRICT=1`, `make release-check` and `make ci` |
+| `make ci, make doctor` | the pin (`.go-version`) | checks out all history and tags, sets up Node 24, installs goreleaser (install only) and triage, then `make doctor STRICT=1`, `make release-check`, `make ci` and `make snapshot` |
 | `build, test (oldest supported Go)` | the floor (`go.mod`) | `go build ./...`, `go test ./...` |

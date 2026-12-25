@@ -1,8 +1,8 @@
-# CI gate for pull requests, drafts included. The `ci` job runs `make ci`,
-# `make doctor STRICT=1` and `make release-check` on the Go pinned in
-# .go-version, with every commit and tag fetched so the contract is compared with
-# the last release; the `floor` job builds
-# and tests on the oldest Go the module supports, the go line in go.mod.
+# CI gate for pull requests, drafts included. The `ci` job runs
+# `make doctor STRICT=1`, `make release-check`, `make ci` and `make snapshot` on
+# the Go pinned in .go-version, with every commit and tag fetched so the contract
+# is compared with the last release; the `floor` job builds and tests on the oldest
+# Go the module supports, the go line in go.mod.
 name: ci
 
 on:
