@@ -372,6 +372,7 @@ const (
 	OAuthErrorErrorSlowDown               OAuthErrorError = "slow_down"
 	OAuthErrorErrorTemporarilyUnavailable OAuthErrorError = "temporarily_unavailable"
 	OAuthErrorErrorUnsupportedGrantType   OAuthErrorError = "unsupported_grant_type"
+	OAuthErrorErrorUseDpopNonce           OAuthErrorError = "use_dpop_nonce"
 )
 
 // Valid indicates whether the value is a known member of the OAuthErrorError enum.
@@ -402,6 +403,8 @@ func (e OAuthErrorError) Valid() bool {
 	case OAuthErrorErrorTemporarilyUnavailable:
 		return true
 	case OAuthErrorErrorUnsupportedGrantType:
+		return true
+	case OAuthErrorErrorUseDpopNonce:
 		return true
 	default:
 		return false
@@ -1396,7 +1399,8 @@ type Result struct {
 	// Provider A lower-case catalog id (`gcp`, `github`, `aws`, ...).
 	Provider ProviderID `json:"provider"`
 
-	// Reason Left out for `GRANTED` and `ADDED`.
+	// Reason Left out for `GRANTED` and `ADDED`, and when the ask's own `state` or
+	// `endReason` says why: expired, cancelled, refused or a wrong number.
 	Reason *ResultReason `json:"reason,omitempty"`
 	Result ResultOutcome `json:"result"`
 }

@@ -140,16 +140,17 @@ The full reference, with every flag, flow and exit code, is [specs/cli.md](specs
 
 ## Develop without the hosted service
 
-The repo will ship a [fake broker](specs/fake-broker.md) that serves session/v1 on
-your machine and plays the person through a small control API, so the CLI can be
-built and tested end to end with no account. The [conformance
+The repo has a [fake broker](specs/fake-broker.md) that serves session/v1 on your
+machine (`go run ./cmd/fakebroker`), so the CLI can be built and tested end to end with
+no account. The small control API that plays the person is next. The [conformance
 suite](specs/session-v1.md#conformance-suite) runs against any broker and is how a
 broker proves it speaks session/v1.
 
 ## Status
 
-Design. The CLI, the contract and the fake broker are specified and approved, and
-the contract is written: [openapi/session-v1.yaml](openapi/session-v1.yaml).
+Design. The CLI, the contract and the fake broker are specified and approved. The
+contract is written, [openapi/session-v1.yaml](openapi/session-v1.yaml), and the fake
+broker serves every operation in it.
 The build is at m2 (scaffold and release pipeline) and m3 (contract and fake
 broker); then come the commands on the fake (m4), the first adapters (m5), the agent
 plugin (m6), the real broker with Google Cloud end to end (m7) and launch (m8). It

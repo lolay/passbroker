@@ -1,8 +1,8 @@
 # Roadmap
 
 Status: approved 2026-12-24 (the Owner's review). m1 is done; m2's code is built (s1,
-s2 and s3 are done; s4 is built, not yet released), and m3 has started (s1 is done).
-Owner: not needed.
+s2 and s3 are done; s4 is built, not yet released), and m3 is being built (s1 and s2
+are done, s3 and s4 are not). Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -199,19 +199,20 @@ with the contract version and `minimumCli` ([session-v1.md](session-v1.md) "Whic
 CLI works with which broker"), and CI checking it matches `info.version`. Check: lint
 clean; `make generate` leaves no diff.
 
-#### ⬜ s2 - Fake broker core
+#### ✅ s2 - Fake broker core
 
-`internal/fakebroker`: device authorization and token endpoints with DPoP,
-sessions, asks, grants, mint, end, catalog, config (operation 12), SSE events with
-heartbeat, `304` polling, problems, strict decoding, an injected `Clock`; the docs
-routes (`openapi.json`, `/docs`, the `/session/v1` index) and both sides of the
+`internal/fakebroker` and a `cmd/fakebroker` that serves it on loopback: device
+authorization and token endpoints with DPoP, sessions, asks, grants, mint, end,
+catalog, config (operation 12), SSE events with heartbeat, `304` polling, problems,
+strict decoding, an injected `Clock`; the person's side as methods and the refusals
+(`refuse=`, `pause=`), for s3 to drive; the docs routes (`openapi.json`, `/docs`, the `/session/v1` index) and both sides of the
 version check (`Passbroker-Contract`, `cli-too-old`) from `compat.yaml`. Check:
 handler tests per operation.
 
 #### ⬜ s3 - Playing the person
 
 The control API, scenarios and the `/approve` HTML page from
-[fake-broker.md](fake-broker.md); `cmd/fakebroker`; `make fake-run` ([cli.md](cli.md) "Makefile"). Check: the
+[fake-broker.md](fake-broker.md); `cmd/fakebroker`'s flags; `make fake-run` ([cli.md](cli.md) "Makefile"). Check: the
 full F1 flow by hand with `curl` and a browser, recorded in the PR.
 
 #### ⬜ s4 - Conformance suite
