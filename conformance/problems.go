@@ -11,8 +11,7 @@ import (
 
 // problems is one case for each slug in specs/session-v1.md "Errors", so the
 // list is checked in one place. number-mismatch is a help page and no response's
-// type: Lifecycle holds it to the helpUrl. org-paused and member-suspended reach
-// a session the refusal has revoked, so Refusals takes them or session-over.
+// type: Lifecycle holds it to the helpUrl.
 func (s *suite) problems(t *testing.T) {
 	p := s.target.Providers
 
@@ -67,6 +66,14 @@ func (s *suite) problems(t *testing.T) {
 		"org-suspended": {status: 403, call: func(t *testing.T, m *machine) *reply {
 			s.cause(t, s.orgRefusals()["a suspended organization"])
 			return m.createAsk(t, "suspended", askBody(gen.AskKindADD, 60, p[1]))
+		}},
+		"org-paused": {status: 403, call: func(t *testing.T, m *machine) *reply {
+			s.cause(t, s.orgRefusals()["an organization that paused everything"])
+			return m.createAsk(t, "org-paused", askBody(gen.AskKindADD, 60, p[1]))
+		}},
+		"member-suspended": {status: 403, call: func(t *testing.T, m *machine) *reply {
+			s.cause(t, s.orgRefusals()["a suspended member"])
+			return m.createAsk(t, "member-suspended", askBody(gen.AskKindADD, 60, p[1]))
 		}},
 		"provider-paused": {status: 403, call: func(t *testing.T, m *machine) *reply {
 			s.pause(t, p[1])

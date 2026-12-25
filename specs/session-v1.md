@@ -215,11 +215,7 @@ authorization answers the same for every `organization` and `login_hint`, so an
 unauthenticated caller learns nothing about an org or an account; once the person
 enters the code (or the session binds by attestation) in a refused org, the ask ends
 at once and polling returns `access_denied` with the reason. A pushed hint for a
-suspended member sends no push. An org pause or a member suspend also revokes the
-sessions it covers, and a revoked session answers a call that acts on it,
-operation 5 included, with `session-over` carrying the reason; so `org-paused` and
-`member-suspended` are the `type` of an answer only where the revoke hasn't reached
-the session, and either answer refuses the ask. A revoke caused by a member suspend or an org pause
+suspended member sends no push. A revoke caused by a member suspend or an org pause
 carries the reason too (operation 4's `revoked` event), and a provider pause revokes
 that grant with `revokedReason: PAUSED_BY_ORG`. Operation 3 carries the same reason
 and `helpUrl`, so a CLI whose stream is down still learns why (Q15).
@@ -763,9 +759,7 @@ covers both version refusals, the public routes (catalog, config, docs, OAuth
 metadata), and every response's headers and its schema in the OpenAPI document,
 each event's data included.
 
-Two slugs it can't force: an `org-paused` or `member-suspended` refusal revokes the
-session first ("Refusals"), so the suite takes that problem or `session-over` with
-the reason, and checks both URIs as `helpUrl`s. Nor does it cover an ask held open
+It doesn't cover an ask held open
 by a sign-up (`signupAskSeconds`), which `Person` has no way to start.
 
 **Time.** A target whose time can be moved supplies a `Clock`; the suite then signs

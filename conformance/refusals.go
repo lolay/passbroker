@@ -89,21 +89,7 @@ func (s *suite) orgRefusal(t *testing.T, r refusal) {
 
 	t.Run("an ask fails up front", func(t *testing.T) {
 		got := live.createAsk(t, "refused", askBody(gen.AskKindADD, 60, p[1]))
-		require.Equal(t, http.StatusForbidden, got.status, "%s", got.body)
-		if !r.revokes {
-			problem(t, got, http.StatusForbidden, r.problem)
-			return
-		}
-		// A session the refusal revoked may say so either way: the refusal's own
-		// problem, or session-over with why.
-		body := read[gen.Problem](t, got, http.StatusForbidden)
-		if body.Type == r.problem {
-			return
-		}
-		over := problem(t, got, http.StatusForbidden, gen.ProblemTypeSessionOver)
-		require.NotNil(t, over.RevokedReason)
-		require.Equal(t, string(r.reason), string(*over.RevokedReason))
-		require.Equal(t, help, *over.HelpURL)
+		problem(t, got, http.StatusForbidden, r.problem)
 	})
 
 	if !r.revokes {
