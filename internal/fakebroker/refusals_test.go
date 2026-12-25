@@ -199,3 +199,26 @@ func TestRefuse_Invalid(t *testing.T) {
 		require.ErrorIs(t, err, fakebroker.ErrInvalid, name)
 	}
 }
+
+// An org pause or a member suspend revokes the session, and a new ask on it is
+// still told the refusal, not only that the session is over.
+func TestRefusal_AskOnARevokedSessionNamesTheRefusal(t *testing.T) {
+	t.Parallel()
+	const add = `{"kind":"ADD","providers":[{"provider":"aws","grantSeconds":60}]}`
+
+	for _, reason := range []gen.RefusalReason{gen.RefusalReasonORGPAUSED, gen.RefusalReasonMEMBERSUSPENDED} {
+		t.Run(orgRefusals[reason], func(t *testing.T) {
+			t.Parallel()
+			s := newServer(t, fakebroker.Options{})
+			m := started(t, s, "gcp")
+			require.NoError(t, s.Refuse(fakebroker.Refusal{Reason: reason}))
+
+			m.createAsk("k1", add).problem(http.StatusForbidden, gen.ProblemType(problems+orgRefusals[reason]))
+			m.mint("gcp").problem(http.StatusForbidden, gen.ProblemType(problems+"session-over"))
+
+			// Lifted, the session is still revoked.
+			s.LiftRefusals()
+			m.createAsk("k2", add).problem(http.StatusForbidden, gen.ProblemType(problems+"session-over"))
+		})
+	}
+}

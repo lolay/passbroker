@@ -134,6 +134,9 @@ type use int
 const (
 	// useLive acts on the session, which must be ACTIVE.
 	useLive use = iota
+	// useAsk is useLive for a new ask (operation 5): a session an organization
+	// revoked, and still refuses, is answered with that refusal.
+	useAsk
 	// useRead only reads the session, over or not (operation 3).
 	useRead
 	// useEnd says the machine is done, so it takes an expired token and a session
@@ -189,7 +192,9 @@ func (b *Broker) enter(t *accessToken, u use) (now time.Time, err error) {
 		err = sessionOver(s)
 	case !takesExpired && !now.Before(t.expiresAt):
 		err = unauthorized(gen.ProblemTypeAboutBlank, "invalid_token", "the access token has expired")
-	case u == useLive && s.over():
+	case u == useAsk && s.state == gen.SessionStateREVOKED && b.refusal(s.organization, s.person) != "":
+		err = newProblem(gen.ProblemType(helpURL(string(b.refusal(s.organization, s.person)))), "")
+	case (u == useLive || u == useAsk) && s.over():
 		err = sessionOver(s)
 	}
 	if err != nil {

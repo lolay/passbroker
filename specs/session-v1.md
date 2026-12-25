@@ -209,7 +209,8 @@ push; `helpUrl` names `number-mismatch`), but it isn't a refusal: the ask is dea
 and a new `start` with the person watching can succeed.
 
 When each applies: an `ADD` or `EXTEND` ask on a bound session is refused up front
-(operation 5 fails). A `START` ask is refused when it binds, not before: the device
+(operation 5 fails with the refusal's problem, on a session that refusal has
+revoked too; other calls that act on a revoked session answer `session-over`). A `START` ask is refused when it binds, not before: the device
 authorization answers the same for every `organization` and `login_hint`, so an
 unauthenticated caller learns nothing about an org or an account; once the person
 enters the code (or the session binds by attestation) in a refused org, the ask ends

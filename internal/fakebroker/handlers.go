@@ -62,7 +62,7 @@ func matchesTag(headers []string, tag string) bool {
 
 // createAsk is operation 5.
 func (b *Broker) createAsk(w http.ResponseWriter, r *http.Request) error {
-	t, err := b.authenticate(w, r, useLive)
+	t, err := b.authenticate(w, r, useAsk)
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func (b *Broker) createAsk(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	now, err := b.enter(t, useLive)
+	now, err := b.enter(t, useAsk)
 	if err != nil {
 		return err
 	}
