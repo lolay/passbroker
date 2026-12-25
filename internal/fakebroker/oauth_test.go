@@ -278,7 +278,7 @@ func TestPoll_Denials(t *testing.T) {
 				if _, err := s.Approve(m.device.UserCode, fakebroker.Approval{}); err != nil {
 					return err
 				}
-				return s.RevokeSession("brave-otter", gen.SessionRevokedEventRevokedFromPHONE)
+				return s.RevokeSession("brave-otter", fakebroker.Revocation{From: gen.SessionRevokedEventRevokedFromPHONE})
 			},
 			gen.OAuthError{Error: gen.OAuthErrorErrorExpiredToken},
 		},

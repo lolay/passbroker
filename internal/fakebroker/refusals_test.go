@@ -231,7 +231,7 @@ func TestRefusal_PersonRevokedSessionStaysSessionOver(t *testing.T) {
 
 	s := newServer(t, fakebroker.Options{})
 	m := started(t, s, "gcp")
-	require.NoError(t, s.RevokeSession(s.Sessions()[0].Session.Name, gen.SessionRevokedEventRevokedFromPHONE))
+	require.NoError(t, s.RevokeSession(s.Sessions()[0].Session.Name, fakebroker.Revocation{From: gen.SessionRevokedEventRevokedFromPHONE}))
 	require.NoError(t, s.Refuse(fakebroker.Refusal{Reason: gen.RefusalReasonORGPAUSED}))
 
 	m.createAsk("k1", add).problem(http.StatusForbidden, gen.ProblemType(problems+"session-over"))
