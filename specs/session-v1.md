@@ -353,7 +353,7 @@ resource:
 | `session` | any session field changed (also sent first, as a snapshot) | update local state |
 | `grant` | a grant was revoked, lapsed or extended | revoke clears that provider's hooks, then confirms (operation 11) |
 | `ask` | an ask settled | wakes a waiting `add`/`extend`/`status --wait` |
-| `revoked` | the session was revoked (reason, by whom, from which client; `reason` is `MEMBER_SUSPENDED` or `ORG_PAUSED`, with `helpUrl`, when an org action caused it) | clear every hook, confirm (operation 11), print, exit |
+| `revoked` | the session was revoked (reason; by the person or an admin; from which client, if the person; `reason` is `MEMBER_SUSPENDED` or `ORG_PAUSED`, with `helpUrl`, when an org action caused it) | clear every hook, confirm (operation 11), print, exit |
 
 A `: heartbeat` comment every `heartbeatSeconds` (15 today). The client resumes
 with `Last-Event-ID`. If no byte arrives for `staleSeconds` (45), or the stream
@@ -531,8 +531,12 @@ What the sections above leave open, settled when the OpenAPI document was writte
 
 **The event stream.** Each `data:` object is `type` (the event's name) and the
 changed resource under that name: `session`, `grant` or `ask`. A `revoked` event
-carries `session`, `reason` and `helpUrl` (an org action), and `revokedBy` (the
-person's email) and `revokedFrom` (`PHONE`, `CONSOLE`, `MCP`) when a person did it.
+carries `session`, `reason` and `helpUrl` (an org action), and `revokedBy` when a
+person did it. Only two kinds of person can revoke a session, and `revokedBy` says
+which: `PERSON` (the session's own person) or `ADMIN` (an Owner or Admin of the
+organization who isn't that person). `revokedFrom` (`PHONE`, `CONSOLE`, `MCP`) is
+sent only with `PERSON`. The event carries nobody else's name or email: who it was
+stays in the organization's audit log (Q16).
 
 **Docs and metadata.** The index is `{openapi, docs, oauthMetadata}`, all URIs, and
 a request whose `Accept` includes `text/html` gets `303` to the page instead. The
@@ -751,6 +755,13 @@ length: a `grant_seconds` past 129600 fails, an `ADD` past the session's
   Session and its grants, on the `session-over` problem, and on a refresh's
   `invalid_grant` (Recommended). (b) Only
   the stream says why. Answered: (a), 2026-12-24. Who revoked stays on the event.
+
+- **Q16. What the `revoked` event says about who revoked.** (a) A role, `PERSON`
+  or `ADMIN`, with `revokedFrom` only for `PERSON` (Recommended): the machine can
+  say whether its own person stopped it without learning who anyone else is or
+  where they were. (b) The revoker's email: an admin's address reaches a machine
+  they never signed in to. (c) Nothing: the terminal can't say whether to ask the
+  person or an admin. Answered: (a), 2026-12-24.
 
 ## Appendix: the Connect mapping not taken
 

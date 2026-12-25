@@ -1595,13 +1595,20 @@ components:
           description: With `reason`.
         revokedBy:
           type: string
+          enum: [PERSON, ADMIN]
           readOnly: true
-          description: Who revoked, as the person's email. Left out when no person did.
+          description: >-
+            Who revoked, by role and never by name or email. `PERSON` is the
+            session's own person; `ADMIN` is an Owner or Admin of the organization
+            who isn't that person. Left out when an organization action (a pause, a
+            suspension) caused the revoke.
         revokedFrom:
           type: string
           enum: [PHONE, CONSOLE, MCP]
           readOnly: true
-          description: The client the revoke came from. Left out when no person did.
+          description: >-
+            The client the session's own person revoked from. Sent only when
+            `revokedBy` is `PERSON`.
 
     # --- Requests --------------------------------------------------------------
 

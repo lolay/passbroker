@@ -377,8 +377,17 @@ and the log), clears every hook within a second of the event and confirms that t
 the broker, which turns the person's Revoking into Revoked:
 
 ```text
-✗ access revoked by alex@example.com from the Passbroker app · gcp, aws cleared
+✗ access revoked by you from the Passbroker app · gcp, aws cleared
 ```
+
+When an Owner or Admin of the organization revoked someone else's session:
+
+```text
+✗ access revoked by an admin of acme · gcp, aws cleared
+```
+
+The line names a role, never an email: who it was stays in the organization's audit
+log, not on the machine ([session-v1.md](session-v1.md) Q16).
 
 The next `gcloud` call fails with the tool's own "no credentials" error; the
 `PostToolUse` hook then suggests `passbroker start`.

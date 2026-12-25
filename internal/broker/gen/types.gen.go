@@ -699,6 +699,24 @@ func (e SessionRevokeReason) Valid() bool {
 	}
 }
 
+// Defines values for SessionRevokedEventRevokedBy.
+const (
+	SessionRevokedEventRevokedByADMIN  SessionRevokedEventRevokedBy = "ADMIN"
+	SessionRevokedEventRevokedByPERSON SessionRevokedEventRevokedBy = "PERSON"
+)
+
+// Valid indicates whether the value is a known member of the SessionRevokedEventRevokedBy enum.
+func (e SessionRevokedEventRevokedBy) Valid() bool {
+	switch e {
+	case SessionRevokedEventRevokedByADMIN:
+		return true
+	case SessionRevokedEventRevokedByPERSON:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionRevokedEventRevokedFrom.
 const (
 	SessionRevokedEventRevokedFromCONSOLE SessionRevokedEventRevokedFrom = "CONSOLE"
@@ -1493,10 +1511,10 @@ type SessionRevokedEvent struct {
 	// Reason Set when an organization action caused the revoke.
 	Reason *SessionRevokeReason `json:"reason,omitempty"`
 
-	// RevokedBy Who revoked, as the person's email. Left out when no person did.
-	RevokedBy *string `json:"revokedBy,omitempty"`
+	// RevokedBy Who revoked, by role and never by name or email. `PERSON` is the session's own person; `ADMIN` is an Owner or Admin of the organization who isn't that person. Left out when an organization action (a pause, a suspension) caused the revoke.
+	RevokedBy *SessionRevokedEventRevokedBy `json:"revokedBy,omitempty"`
 
-	// RevokedFrom The client the revoke came from. Left out when no person did.
+	// RevokedFrom The client the session's own person revoked from. Sent only when `revokedBy` is `PERSON`.
 	RevokedFrom *SessionRevokedEventRevokedFrom `json:"revokedFrom,omitempty"`
 
 	// Session One agent session on one machine, approved by one person, in one organization.
@@ -1504,7 +1522,10 @@ type SessionRevokedEvent struct {
 	Type    SessionRevokedEventType `json:"type"`
 }
 
-// SessionRevokedEventRevokedFrom The client the revoke came from. Left out when no person did.
+// SessionRevokedEventRevokedBy Who revoked, by role and never by name or email. `PERSON` is the session's own person; `ADMIN` is an Owner or Admin of the organization who isn't that person. Left out when an organization action (a pause, a suspension) caused the revoke.
+type SessionRevokedEventRevokedBy string
+
+// SessionRevokedEventRevokedFrom The client the session's own person revoked from. Sent only when `revokedBy` is `PERSON`.
 type SessionRevokedEventRevokedFrom string
 
 // SessionRevokedEventType defines model for SessionRevokedEvent.Type.
