@@ -1,0 +1,42 @@
+class Passbroker < Formula
+  desc "Lend your logins to an agent session, on your approval"
+  homepage "https://github.com/lolay/passbroker"
+  version "__VERSION__"
+  license "Apache-2.0"
+
+  livecheck do
+    url :stable
+    strategy :github_latest
+  end
+
+  on_macos do
+    if Hardware::CPU.arm?
+      url "https://github.com/lolay/passbroker/releases/download/v__VERSION__/passbroker___VERSION___darwin_arm64.tar.gz"
+      sha256 "__SHA_DARWIN_ARM64__"
+    else
+      url "https://github.com/lolay/passbroker/releases/download/v__VERSION__/passbroker___VERSION___darwin_amd64.tar.gz"
+      sha256 "__SHA_DARWIN_AMD64__"
+    end
+  end
+
+  on_linux do
+    if Hardware::CPU.arm?
+      url "https://github.com/lolay/passbroker/releases/download/v__VERSION__/passbroker___VERSION___linux_arm64.tar.gz"
+      sha256 "__SHA_LINUX_ARM64__"
+    else
+      url "https://github.com/lolay/passbroker/releases/download/v__VERSION__/passbroker___VERSION___linux_amd64.tar.gz"
+      sha256 "__SHA_LINUX_AMD64__"
+    end
+  end
+
+  def install
+    bin.install "passbroker"
+    # Every locale's pages: man/man1, and man/<locale>/man1 as they're added.
+    man.install Dir["man/*"]
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/passbroker --version")
+    assert_path_exists man1/"passbroker.1"
+  end
+end
