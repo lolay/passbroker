@@ -10,9 +10,10 @@
   Only when you need it, for a specific period of time.
 </p>
 
-> **Status: design.** Nothing is installable yet. The specs below are approved and
-> the build starts with the [roadmap](specs/roadmap.md)'s m2. The commands on this
-> page are what's being built, not what you can run today.
+> **Status: early.** v0.1.0 installs and prints its version and help, and it ships the
+> `session/v1` contract with a fake broker to build against. `start` and the other
+> session commands on this page aren't built yet: they come with the
+> [roadmap](specs/roadmap.md)'s m4.
 
 ---
 

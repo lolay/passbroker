@@ -1,7 +1,7 @@
 # passbroker CLI
 
 Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so far:
-the release pipeline ([releasing.md](releasing.md), not yet released) and the root
+the release pipeline ([releasing.md](releasing.md), `v0.1.0` released 2026-12-26), the root
 command with `--help`, `--version`, `--quiet`, `--no-color`, `help`, `completion`
 and `man` (roadmap m2); the session/v1 types in `internal/broker/gen`, `compat.yaml`,
 the [Makefile](#makefile)'s contract targets, the fake broker (`cmd/fakebroker`,
