@@ -25,7 +25,9 @@
 # publish scripts commit nothing when the file is unchanged.
 #
 # Secrets: HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN, each read only by the
-# step that pushes with it. goreleaser uploads with this run's github.token.
+# step that pushes with it. Both are secrets of the `release` environment, which
+# only `main` and v*.*.* tags may enter. goreleaser uploads with this run's
+# github.token.
 name: Publish
 
 on:
@@ -138,6 +140,7 @@ jobs:
     # Skipping this skips scoop and both verify jobs, which need it.
     if: needs.release.outputs.newest == 'true'
     runs-on: ubuntu-latest
+    environment: release              # holds HOMEBREW_TAP_TOKEN
     permissions:
       contents: read                  # check out, and read the release's assets
     steps:
@@ -168,6 +171,7 @@ jobs:
     name: Scoop manifest
     needs: homebrew
     runs-on: ubuntu-latest
+    environment: release              # holds SCOOP_BUCKET_TOKEN
     permissions:
       contents: read                  # check out, and read the release's assets
     steps:
