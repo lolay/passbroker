@@ -1,8 +1,8 @@
 # Roadmap
 
-Status: approved 2026-12-24 (the Owner's review). m1 is done; m2's code is built (s1,
-s2 and s3 are done; s4 is built, not yet released). m3's steps (s1 to s4) are done.
-`v0.1.0`, the first release, carries both and isn't cut yet. Owner: not needed.
+Status: approved 2026-12-24 (the Owner's review). m1, m2 and
+m3 are done. `v0.1.0`, the first release, carries both and went out on 2026-12-26, so
+H2 is met. m4 is next. Owner: not needed.
 
 What `lolay/passbroker` builds, in order, and what it hands to the hosted broker.
 This is the roadmap, not a run plan: when a milestone is next, it gets its own
@@ -139,7 +139,7 @@ The CLI, the public contract and the fake broker designed and reviewed before co
 and this roadmap, with every open question answered. Done 2026-12-24: the Owner
 approved them in review (H1, with the commercial design specs).
 
-### ⬜ m2 - Scaffold and release pipeline
+### ✅ m2 - Scaffold and release pipeline
 
 `brew install lolay/tap/passbroker`, `scoop install lolay/passbroker` and the
 GitHub release all deliver a `passbroker` that prints its version and help. Proves
@@ -171,7 +171,7 @@ cobra root with `--version`/`-v` (`passbroker 0.1.0+abc1234 (12)`), `help`,
 that exits `3` with `not built yet`. Exit-code plumbing and `signal.NotifyContext`
 (exit `130`). Golden tests for `--help` and `--version`. Check: `make test`.
 
-#### ⬜ s4 - Release and publish
+#### ✅ s4 - Release and publish
 
 `version.txt` (`0.0.0`), `.changelog/` with its README, `scripts/bump_version.py`,
 `scripts/changelog.py`, `.goreleaser.yaml` (six targets, archives with man pages,
@@ -183,11 +183,11 @@ and `publish.yml`, `specs/releasing.md`. The Owner adds `RELEASE_TAG_PAT`,
 m3 onward, not before it. Check: `v0.1.0` installs from all three channels and
 `passbroker --version` matches.
 
-Built, not yet released: the files are in and a snapshot builds all six targets
-([releasing.md](releasing.md)). The check waits for the three secrets and the
-dispatch; the README rows go in with them.
+Done 2026-12-26: `v0.1.0` built all six targets, and the Publish run installed it from
+Homebrew on macOS and from Scoop on Windows ([releasing.md](releasing.md)). Left: the
+rows for passbroker in the tap's and bucket's READMEs.
 
-### ⬜ m3 - Contract and fake broker
+### ✅ m3 - Contract and fake broker
 
 The public contract as a file, a fake broker that serves it, and a conformance suite
 that proves it. Its tag is the first release, `v0.1.0` (H2).

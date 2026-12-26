@@ -1,10 +1,9 @@
 # Releasing passbroker
 
-Status: built, not yet released (roadmap m2.s4). The workflows, scripts and
-goreleaser config are in place and a snapshot builds all six archives. `v0.1.0`, the
-first release, also carries the session/v1 contract, the fake broker and the
-conformance suite, as source at the tag ([roadmap.md](roadmap.md) H2); it waits for
-the three secrets and the first Release dispatch.
+Status: in use (roadmap m2.s4). `v0.1.0`, the first release, went out on 2026-12-26
+through every step below: the GitHub release, Homebrew and Scoop, with both installs
+checked. It also carries the session/v1 contract, the fake broker and the conformance
+suite, as source at the tag ([roadmap.md](roadmap.md) H2).
 
 Maintainer guide for cutting a release of the `passbroker` CLI on
 `lolay/passbroker`. The design is [cli.md](cli.md) "Distribution", and the target
@@ -229,17 +228,17 @@ token, replace the secret's value and re-run a failed publish.
 
 Do these once, before or with the first Release dispatch:
 
-- [ ] Create the three secrets above.
+- [x] Create the three secrets above.
 - [ ] Add `passbroker` to the README of `lolay/homebrew-tap` and of
       `lolay/scoop-bucket`. The first release creates `Formula/passbroker.rb`
       and `bucket/passbroker.json` itself.
 - [ ] Confirm `lolay/scoop-bucket` carries the `scoop-bucket` GitHub topic, so
       scoop.sh indexes it.
-- [ ] Run `make release-check`, and `make snapshot` with the `DRY_RUN=1` publish
+- [x] Run `make release-check`, and `make snapshot` with the `DRY_RUN=1` publish
       scripts, as in the pre-flight.
-- [ ] Dispatch Release from `main` with `level=minor` and watch every Publish job
+- [x] Dispatch Release from `main` with `level=minor` and watch every Publish job
       go green.
-- [ ] Remove the "Status: design" banner from the README.
+- [x] Replace the "Status: design" banner in the README.
 
 ## Post-release verification
 
