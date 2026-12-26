@@ -11,7 +11,8 @@
 #
 # Needs secrets.RELEASE_TAG_PAT: a token with contents write on
 # lolay/passbroker that can push to this branch. A push made with GITHUB_TOKEN
-# wouldn't start publish.yml. Only the push step reads it.
+# wouldn't start publish.yml. It's a secret of the `release` environment, and
+# only the push step reads it.
 #
 # Its one trigger is a manual dispatch, which takes write access.
 name: Release
@@ -36,6 +37,7 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    environment: release              # holds RELEASE_TAG_PAT
     permissions:
       contents: read                  # check out; the push uses RELEASE_TAG_PAT
     defaults:

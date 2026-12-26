@@ -204,11 +204,13 @@ without goreleaser passes
 
 ## Required secrets
 
-Three repository secrets on `lolay/passbroker` (Settings, Secrets and
-variables, Actions). The GitHub release upload uses the run's own
-`github.token`, which needs no secret. A secret is read only through
-`secrets.<NAME>`, into the one step that uses it, and never written to a file or
-a clone URL.
+Three secrets of the `release` environment on `lolay/passbroker` (Settings,
+Environments), which only `main` and `v*.*.*` tags may enter, so a workflow on
+any other branch can't read them. A job that uses one names the environment. A
+hotfix dispatched from a `release/*` branch needs that branch allowed there
+first. The GitHub release upload uses the run's own `github.token`, which needs
+no secret. A secret is read only through `secrets.<NAME>`, into the one step that
+uses it, and never written to a file or a clone URL.
 
 | Secret | Used by | Scope it needs |
 |--------|---------|----------------|
