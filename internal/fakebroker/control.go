@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/lolay/passbroker/internal/broker/gen"
@@ -93,14 +92,6 @@ func personProblem(err error) error {
 	return err
 }
 
-// splitMethod splits `{id}:{method}`, which ServeMux can't route.
-func splitMethod(segment string) (id, method string) {
-	if i := strings.LastIndexByte(segment, ':'); i >= 0 {
-		return segment[:i], segment[i+1:]
-	}
-	return segment, ""
-}
-
 // controlBody reads a control route's JSON object into the struct dst points to,
 // which has every member the route takes. A request with no body has none.
 func (b *Broker) controlBody(w http.ResponseWriter, r *http.Request, dst any) error {
@@ -149,7 +140,7 @@ type (
 )
 
 func (b *Broker) controlAsk(w http.ResponseWriter, r *http.Request) error {
-	ref, method := splitMethod(r.PathValue("ask"))
+	ref, method, _ := splitMethod(r.PathValue("ask"))
 	var answered gen.Ask
 	var err error
 	switch method {
@@ -196,7 +187,7 @@ func (b *Broker) writeSession(w http.ResponseWriter, r *http.Request, name strin
 }
 
 func (b *Broker) controlSession(w http.ResponseWriter, r *http.Request) error {
-	name, method := splitMethod(r.PathValue("name"))
+	name, method, _ := splitMethod(r.PathValue("name"))
 	if method != "revoke" {
 		return blankProblem(http.StatusNotFound, "a session takes :revoke")
 	}
@@ -213,7 +204,7 @@ func (b *Broker) controlSession(w http.ResponseWriter, r *http.Request) error {
 
 func (b *Broker) controlGrant(w http.ResponseWriter, r *http.Request) error {
 	name := r.PathValue("name")
-	provider, method := splitMethod(r.PathValue("grant"))
+	provider, method, _ := splitMethod(r.PathValue("grant"))
 	if method != "revoke" {
 		return blankProblem(http.StatusNotFound, "a grant takes :revoke")
 	}
