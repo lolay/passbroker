@@ -1,59 +1,52 @@
 package fakebroker
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	json "encoding/json/v2"
 	"errors"
-	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/go-playground/validator/v10"
 
 	"github.com/lolay/passbroker/internal/broker/gen"
 )
 
 const maxBodyBytes = 64 << 10
 
-var errNotObject = errors.New("not a JSON object")
+var (
+	errNotObject = errors.New("not a JSON object")
+	errRepeated  = errors.New("a member is repeated")
+)
 
-// decodeObject splits a JSON object into its members. Unlike decoding into a
-// struct, it tells names apart by case and refuses a repeated one, so what is
-// checked is what was sent.
-func decodeObject(raw []byte) (map[string]json.RawMessage, error) {
-	if !utf8.Valid(raw) || !json.Valid(raw) {
+// object is a JSON object's members as sent, each still encoded.
+type object = map[string]jsontext.Value
+
+// decodeObject splits a JSON object into its members. json/v2 tells names apart
+// by case, keeps unknown ones and refuses a repeated one at any depth, so what
+// is checked is what was sent.
+func decodeObject(raw []byte) (object, error) {
+	var members object
+	err := json.Unmarshal(raw, &members)
+	switch {
+	case errors.Is(err, jsontext.ErrDuplicateName):
+		return nil, errRepeated
+	case err != nil || members == nil: // null leaves the map nil
 		return nil, errNotObject
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return nil, errNotObject
-	}
-	members := map[string]json.RawMessage{}
-	for dec.More() {
-		tok, err := dec.Token()
-		if err != nil {
-			return nil, errNotObject
-		}
-		name, _ := tok.(string)
-		if _, repeated := members[name]; repeated {
-			return nil, fmt.Errorf("member %q is repeated", name)
-		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return nil, errNotObject
-		}
-		members[name] = value
 	}
 	return members, nil
 }
 
 // decodeAs reads one JSON value as a T. A missing value, null and a value of
 // another type are all false.
-func decodeAs[T any](raw json.RawMessage) (T, bool) {
+func decodeAs[T any](raw jsontext.Value) (T, bool) {
 	var v T
 	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &v) != nil {
 		var zero T
@@ -62,10 +55,10 @@ func decodeAs[T any](raw json.RawMessage) (T, bool) {
 	return v, true
 }
 
-// --- JSON bodies of /session/v1 routes ----------------------------------------
+// --- JSON bodies --------------------------------------------------------------
 
 // readJSON returns the members of a request's JSON object.
-func readJSON(w http.ResponseWriter, r *http.Request) (map[string]json.RawMessage, error) {
+func readJSON(w http.ResponseWriter, r *http.Request) (object, error) {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		return nil, blankProblem(http.StatusUnsupportedMediaType, "the body must be application/json")
 	}
@@ -76,7 +69,8 @@ func readJSON(w http.ResponseWriter, r *http.Request) (map[string]json.RawMessag
 		}
 		return nil, blankProblem(http.StatusBadRequest, "the body could not be read")
 	}
-	if !utf8.Valid(body) || !json.Valid(body) {
+	// Syntax and UTF-8 first: a body that isn't JSON is 400 whatever it starts as.
+	if !jsontext.Value(body).IsValid(jsontext.AllowDuplicateNames(true)) {
 		return nil, blankProblem(http.StatusBadRequest, "the body is not valid JSON")
 	}
 	members, err := decodeObject(body)
@@ -89,6 +83,62 @@ func readJSON(w http.ResponseWriter, r *http.Request) (map[string]json.RawMessag
 	return members, nil
 }
 
+// newBodyValidator checks the structs decodeMembers fills. It names a field as
+// its JSON tag does, and `enum` asks an enum type whether it knows the value.
+func newBodyValidator() (*validator.Validate, error) {
+	v := validator.New(validator.WithRequiredStructEnabled())
+	v.RegisterTagNameFunc(func(f reflect.StructField) string { return f.Tag.Get("json") })
+	err := v.RegisterValidation("enum", func(fl validator.FieldLevel) bool {
+		e, ok := reflect.TypeAssert[interface{ Valid() bool }](fl.Field())
+		return ok && e.Valid()
+	})
+	return v, err
+}
+
+// decodeMembers fills the struct dst points to from an object's members, matching
+// each field's json tag exactly, and validates it. at is the object's pointer.
+// Every member the struct has no field for is reported, then every field that was
+// sent as another type, null included, or that fails validation, in the struct's
+// order and with the field's `detail` tag. json/v2 would stop at the first.
+func (b *Broker) decodeMembers(at string, members object, dst any) ([]gen.ProblemError, error) {
+	fields := reflect.ValueOf(dst).Elem()
+	unknown := maps.Clone(members)
+	wrong := map[string]bool{}
+	for f, v := range fields.Fields() {
+		name := f.Tag.Get("json")
+		raw, sent := unknown[name]
+		delete(unknown, name)
+		if sent && (string(raw) == "null" || json.Unmarshal(raw, v.Addr().Interface()) != nil) {
+			wrong[name] = true
+			v.SetZero()
+		}
+	}
+	if err := b.bodies.Struct(dst); err != nil {
+		failed, ok := errors.AsType[validator.ValidationErrors](err)
+		if !ok {
+			return nil, err
+		}
+		for _, f := range failed {
+			wrong[f.Field()] = true
+		}
+	}
+
+	var errs []gen.ProblemError
+	for _, name := range slices.Sorted(maps.Keys(unknown)) {
+		errs = append(errs, fieldError(pointer(at, name), "is not a member this request accepts"))
+	}
+	for f := range fields.Type().Fields() {
+		if name := f.Tag.Get("json"); wrong[name] {
+			detail := f.Tag.Get("detail")
+			if detail == "" {
+				detail = "has the wrong type"
+			}
+			errs = append(errs, fieldError(pointer(at, name), detail))
+		}
+	}
+	return errs, nil
+}
+
 func fieldError(pointer, detail string) gen.ProblemError {
 	return gen.ProblemError{Detail: detail, Pointer: &pointer}
 }
@@ -98,55 +148,64 @@ func pointer(parent, name string) string {
 	return parent + "/" + url.PathEscape(strings.NewReplacer("~", "~0", "/", "~1").Replace(name))
 }
 
-// unknownMembers reports each member that isn't one of names, in a stable order.
-func unknownMembers(parent string, members map[string]json.RawMessage, names ...string) []gen.ProblemError {
-	var errs []gen.ProblemError
-	for name := range members {
-		if !slices.Contains(names, name) {
-			errs = append(errs, fieldError(pointer(parent, name), "is not a member this request accepts"))
-		}
-	}
-	slices.SortFunc(errs, func(a, b gen.ProblemError) int { return strings.Compare(*a.Pointer, *b.Pointer) })
-	return errs
+// --- Bodies of operations 5 and 11 --------------------------------------------
+
+// createAskBody is gen.CreateAskRequest as it is decoded, its providers one by
+// one so that each is reported by its own pointer.
+type createAskBody struct {
+	Kind      gen.CreateAskRequestKind `json:"kind" validate:"enum" detail:"must be ADD or EXTEND"`
+	Providers []jsontext.Value         `json:"providers" validate:"required" detail:"must be a list"`
 }
 
-func readCreateAsk(w http.ResponseWriter, r *http.Request) (gen.CreateAskRequest, error) {
+// newAskProviderBody is gen.NewAskProvider. Provider is a pointer so that "" is
+// told from a member that wasn't sent: it is an unknown provider, not a bad body.
+type newAskProviderBody struct {
+	Provider     *string `json:"provider" validate:"required" detail:"must be a string"`
+	GrantSeconds int     `json:"grantSeconds" validate:"min=1" detail:"must be a whole number of seconds, at least 1"`
+}
+
+// confirmClearedBody is gen.ConfirmClearedRequest.
+type confirmClearedBody struct {
+	Providers []jsontext.Value `json:"providers" validate:"required" detail:"must be a list"`
+}
+
+func (b *Broker) readCreateAsk(w http.ResponseWriter, r *http.Request) (gen.CreateAskRequest, error) {
 	var req gen.CreateAskRequest
 	members, err := readJSON(w, r)
 	if err != nil {
 		return req, err
 	}
-	errs := unknownMembers("#", members, "kind", "providers")
-	var ok bool
-	if req.Kind, ok = decodeAs[gen.CreateAskRequestKind](members["kind"]); !ok || !req.Kind.Valid() {
-		errs = append(errs, fieldError("#/kind", "must be ADD or EXTEND"))
+	var body createAskBody
+	errs, err := b.decodeMembers("#", members, &body)
+	if err != nil {
+		return req, err
 	}
-	items, ok := decodeAs[[]json.RawMessage](members["providers"])
-	switch {
-	case !ok:
-		errs = append(errs, fieldError("#/providers", "must be a list"))
-	case req.Kind == gen.CreateAskRequestKindADD && len(items) == 0:
+	req.Kind = body.Kind
+	if req.Kind == gen.CreateAskRequestKindADD && body.Providers != nil && len(body.Providers) == 0 {
 		errs = append(errs, fieldError("#/providers", "must name at least one provider"))
 	}
-	req.Providers = make([]gen.NewAskProvider, 0, len(items))
-	for i, item := range items {
+	req.Providers = make([]gen.NewAskProvider, 0, len(body.Providers))
+	for i, item := range body.Providers {
 		at := "#/providers/" + strconv.Itoa(i)
 		fields, err := decodeObject(item)
 		if err != nil {
-			errs = append(errs, fieldError(at, "must be an object with no repeated member"))
+			errs = append(errs, fieldError(at, "must be an object"))
 			continue
 		}
-		errs = append(errs, unknownMembers(at, fields, "provider", "grantSeconds")...)
-		var p gen.NewAskProvider
-		if p.Provider, ok = decodeAs[string](fields["provider"]); !ok {
-			errs = append(errs, fieldError(at+"/provider", "must be a string"))
-		} else if slices.ContainsFunc(req.Providers, func(q gen.NewAskProvider) bool { return q.Provider == p.Provider }) {
-			errs = append(errs, fieldError(at+"/provider", "is already in the list"))
+		var p newAskProviderBody
+		found, err := b.decodeMembers(at, fields, &p)
+		if err != nil {
+			return req, err
 		}
-		if p.GrantSeconds, ok = decodeAs[int](fields["grantSeconds"]); !ok || p.GrantSeconds < 1 {
-			errs = append(errs, fieldError(at+"/grantSeconds", "must be a whole number of seconds, at least 1"))
+		errs = append(errs, found...)
+		next := gen.NewAskProvider{GrantSeconds: p.GrantSeconds}
+		if p.Provider != nil {
+			next.Provider = *p.Provider
+			if slices.ContainsFunc(req.Providers, func(q gen.NewAskProvider) bool { return q.Provider == next.Provider }) {
+				errs = append(errs, fieldError(at+"/provider", "is already in the list"))
+			}
 		}
-		req.Providers = append(req.Providers, p)
+		req.Providers = append(req.Providers, next)
 	}
 	if len(errs) > 0 {
 		return req, validationProblem(errs...)
@@ -154,18 +213,18 @@ func readCreateAsk(w http.ResponseWriter, r *http.Request) (gen.CreateAskRequest
 	return req, nil
 }
 
-func readConfirmCleared(w http.ResponseWriter, r *http.Request) (gen.ConfirmClearedRequest, error) {
+func (b *Broker) readConfirmCleared(w http.ResponseWriter, r *http.Request) (gen.ConfirmClearedRequest, error) {
 	var req gen.ConfirmClearedRequest
 	members, err := readJSON(w, r)
 	if err != nil {
 		return req, err
 	}
-	errs := unknownMembers("#", members, "providers")
-	items, ok := decodeAs[[]json.RawMessage](members["providers"])
-	if !ok {
-		errs = append(errs, fieldError("#/providers", "must be a list"))
+	var body confirmClearedBody
+	errs, err := b.decodeMembers("#", members, &body)
+	if err != nil {
+		return req, err
 	}
-	for i, item := range items {
+	for i, item := range body.Providers {
 		id, ok := decodeAs[string](item)
 		if !ok {
 			errs = append(errs, fieldError("#/providers/"+strconv.Itoa(i), "must be a string"))
@@ -260,7 +319,7 @@ func (b *Broker) readLocalDeclines(raw string) ([]gen.LocalDecline, error) {
 		return nil, nil
 	}
 	bad := invalidRequest("local_declines must be a JSON list of a known provider and reason")
-	items, ok := decodeAs[[]json.RawMessage](json.RawMessage(raw))
+	items, ok := decodeAs[[]jsontext.Value](jsontext.Value(raw))
 	if !ok {
 		return nil, bad
 	}

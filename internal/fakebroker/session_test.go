@@ -224,7 +224,8 @@ func TestCreateAsk_StrictBody(t *testing.T) {
 	}
 	for name, body := range map[string]string{
 		"not JSON": `{"kind":`, "two values": `{} {}`, "repeated member": `{"kind":"ADD","kind":"EXTEND","providers":[]}`,
-		"not UTF-8": "{\"kind\":\"\xff\"}",
+		"repeated in a provider": `{"kind":"ADD","providers":[{"provider":"aws","provider":"gcp","grantSeconds":60}]}`,
+		"not UTF-8":              "{\"kind\":\"\xff\"}",
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := m.createAsk("k", body)

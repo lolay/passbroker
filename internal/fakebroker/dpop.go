@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -152,7 +152,7 @@ func openProof(proof string) (jkt string, claims proofClaims, err error) {
 	return jkt, claims, nil
 }
 
-func decodePart(part string) (map[string]json.RawMessage, bool) {
+func decodePart(part string) (object, bool) {
 	raw, err := strictBase64.DecodeString(part)
 	if err != nil {
 		return nil, false
@@ -162,7 +162,7 @@ func decodePart(part string) (map[string]json.RawMessage, bool) {
 }
 
 // proofKey reads the header's jwk: a public P-256 key and nothing private.
-func proofKey(raw json.RawMessage) (key *ecdsa.PublicKey, jkt string, err error) {
+func proofKey(raw jsontext.Value) (key *ecdsa.PublicKey, jkt string, err error) {
 	bad := &proofError{reason: "jwk is not a P-256 public key"}
 	jwk, err := decodeObject(raw)
 	if err != nil {

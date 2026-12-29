@@ -73,7 +73,7 @@ func (b *Broker) createAsk(w http.ResponseWriter, r *http.Request) error {
 		e.problem.Errors = &[]gen.ProblemError{{Detail: "must be one key of 1 to 255 visible characters", Header: &header}}
 		return e
 	}
-	req, err := readCreateAsk(w, r)
+	req, err := b.readCreateAsk(w, r)
 	if err != nil {
 		return err
 	}
@@ -372,7 +372,7 @@ func (b *Broker) confirmCleared(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	req, err := readConfirmCleared(w, r)
+	req, err := b.readConfirmCleared(w, r)
 	if err != nil {
 		return err
 	}

@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-playground/validator/v10"
+
 	"github.com/lolay/passbroker/internal/broker/gen"
 )
 
@@ -101,6 +103,7 @@ type Broker struct {
 	script     script
 	// crossOrigin keeps a web page from playing the person.
 	crossOrigin *http.CrossOriginProtection
+	bodies      *validator.Validate
 
 	// What follows is guarded by mu.
 	deviceCodes   map[digest]*ask // removed once redeemed
@@ -131,8 +134,12 @@ func New(opts Options) (*Broker, error) {
 	if err != nil {
 		return nil, err
 	}
+	bodies, err := newBodyValidator()
+	if err != nil {
+		return nil, fmt.Errorf("register the body validations: %w", err)
+	}
 	b := &Broker{
-		script: played, crossOrigin: http.NewCrossOriginProtection(),
+		bodies: bodies, script: played, crossOrigin: http.NewCrossOriginProtection(),
 		clock: opts.Clock, tokens: opts.Tokens, logger: opts.Logger,
 		ids: &ids{random: opts.Random}, requestIDs: &ids{random: rand.Reader}, docs: pages, compat: versions,
 		deviceCodes: map[digest]*ask{}, accessTokens: map[digest]*accessToken{},
