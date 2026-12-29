@@ -14,7 +14,7 @@ import (
 func TestExitCode(t *testing.T) {
 	t.Parallel()
 
-	cancelled, cancel := context.WithCancel(context.Background())
+	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 	failure := errors.New("boom")
 

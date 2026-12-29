@@ -45,6 +45,8 @@ func TestRun_TerminalThatNeverAnswers(t *testing.T) {
 		code int
 	}{
 		{name: "--help", args: []string{"--help"}, want: "passbroker [command]"},
+		// An unstamped build, as the test binary is.
+		{name: "--version", args: []string{"--version"}, want: "passbroker dev\n"},
 		{name: "a command's --help", args: []string{"start", "--help"}, want: "passbroker start"},
 		{name: "a bad command", args: []string{"statuz"}, code: 3, want: `unknown command "statuz"`},
 	}
