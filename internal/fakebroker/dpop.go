@@ -127,7 +127,8 @@ func openProof(proof string) (jkt string, claims proofClaims, err error) {
 	}
 	header, headerOK := decodePart(parts[0])
 	payload, payloadOK := decodePart(parts[1])
-	if !headerOK || !payloadOK {
+	// The signature's encoding too, so a proof that is no JWT is told so first.
+	if _, sigErr := parser.DecodeSegment(parts[2]); !headerOK || !payloadOK || sigErr != nil {
 		return "", claims, notJWT
 	}
 

@@ -127,9 +127,10 @@ func (b *Broker) decodeMembers(at string, members object, dst any) ([]gen.Proble
 	}
 
 	var errs []gen.ProblemError
-	for _, name := range slices.Sorted(maps.Keys(unknown)) {
+	for name := range unknown {
 		errs = append(errs, fieldError(pointer(at, name), "is not a member this request accepts"))
 	}
+	slices.SortFunc(errs, func(a, b gen.ProblemError) int { return strings.Compare(*a.Pointer, *b.Pointer) })
 	for f := range fields.Type().Fields() {
 		if name := f.Tag.Get("json"); wrong[name] {
 			detail := f.Tag.Get("detail")
