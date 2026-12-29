@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"strings"
@@ -59,6 +60,29 @@ func (b *Broker) routes() *http.ServeMux {
 
 type originKey struct{}
 
+type requestIDKey struct{}
+
+// contextHandler adds the request id to every line logged with a request's
+// context.
+type contextHandler struct{ slog.Handler }
+
+func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
+	if id, ok := ctx.Value(requestIDKey{}).(string); ok {
+		r.AddAttrs(slog.String("request_id", id))
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+// WithAttrs and WithGroup keep the wrapper, so a logger made from this one adds
+// the id too.
+func (h contextHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return contextHandler{h.Handler.WithAttrs(attrs)}
+}
+
+func (h contextHandler) WithGroup(name string) slog.Handler {
+	return contextHandler{h.Handler.WithGroup(name)}
+}
+
 // originOf is the scheme and host the client used, which ServeHTTP put there.
 func originOf(r *http.Request) string {
 	origin, _ := r.Context().Value(originKey{}).(string)
@@ -69,7 +93,9 @@ func originOf(r *http.Request) string {
 func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set(contractHeader, b.compat.Contract)
-	h.Set(requestIDHeader, b.requestIDs.uuid().String())
+	id := b.requestIDs.uuid().String()
+	h.Set(requestIDHeader, id)
+	r = r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id))
 	h.Set("Cache-Control", "no-store") // tokens and codes; a public route sets its own
 	h.Set("X-Content-Type-Options", "nosniff")
 	defer func() {
@@ -91,11 +117,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(context.WithValue(r.Context(), originKey{}, origin))
-	if handler, pattern := b.mux.Handler(r); pattern == "" {
-		b.unrouted(w, r, handler)
-		return
-	}
-	b.mux.ServeHTTP(w, r)
+	b.router.ServeHTTP(w, r)
 }
 
 // checkCLI refuses a CLI under the floor, on the contract's own routes.
@@ -114,25 +136,43 @@ func (b *Broker) checkCLI(r *http.Request) error {
 	return b.compat.tooOldProblem(version)
 }
 
-// unrouted turns ServeMux's own text 404 or 405 into a problem, keeping Allow.
-func (b *Broker) unrouted(w http.ResponseWriter, r *http.Request, handler http.Handler) {
-	probe := &statusProbe{header: http.Header{}, status: http.StatusNotFound}
-	handler.ServeHTTP(probe, r)
-	if allow := probe.header.Get("Allow"); allow != "" {
-		w.Header().Set("Allow", allow)
+// routerProblems turns an error status sent with no Content-Type or as
+// text/plain, which is ServeMux's own 404 and 405, into an about:blank problem.
+// Headers already set, such as the 405's Allow, are kept.
+func (b *Broker) routerProblems(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&problemWriter{ResponseWriter: w, broker: b, request: r}, r)
+	})
+}
+
+type problemWriter struct {
+	http.ResponseWriter
+	broker            *Broker
+	request           *http.Request
+	started, replaced bool
+}
+
+func (w *problemWriter) WriteHeader(status int) {
+	contentType := w.Header().Get("Content-Type")
+	if w.started || status < http.StatusBadRequest || (contentType != "" && !strings.HasPrefix(contentType, "text/plain")) {
+		w.started = true
+		w.ResponseWriter.WriteHeader(status)
+		return
 	}
-	b.writeError(w, r, blankProblem(probe.status, ""))
+	w.started, w.replaced = true, true
+	w.broker.writeError(w.ResponseWriter, w.request, blankProblem(status, ""))
 }
 
-// statusProbe keeps a response's status and headers and drops its body.
-type statusProbe struct {
-	header http.Header
-	status int
+func (w *problemWriter) Write(b []byte) (int, error) {
+	if w.replaced {
+		return len(b), nil // drop the router's text
+	}
+	w.started = true
+	return w.ResponseWriter.Write(b)
 }
 
-func (p *statusProbe) Header() http.Header         { return p.header }
-func (p *statusProbe) Write(b []byte) (int, error) { return len(b), nil }
-func (p *statusProbe) WriteHeader(status int)      { p.status = status }
+// Unwrap lets http.ResponseController reach Flush and the deadlines.
+func (w *problemWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // --- DPoP-bound access tokens ---------------------------------------------------
 

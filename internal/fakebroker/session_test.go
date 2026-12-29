@@ -462,6 +462,9 @@ func TestMintToken_AnotherSource(t *testing.T) {
 	broken.problem(http.StatusInternalServerError, gen.ProblemTypeAboutBlank)
 	require.NotContains(t, string(broken.body), "secret")
 	require.Contains(t, log.String(), "exec gcloud: a secret path", "the cause goes to the log alone")
+	require.Contains(t, log.String(), "request_id="+broken.header.Get("Passbroker-Request-Id"))
+	require.Contains(t, log.String(), `route="POST /session/v1/session/grants/{grant}"`)
+	require.NotContains(t, log.String(), "gcp:mintToken", "a path can hold a user code")
 
 	answer = func(fakebroker.MintRequest) (gen.MintedToken, error) { panic("a bug") }
 	m.mint("gcp").problem(http.StatusInternalServerError, gen.ProblemTypeAboutBlank)

@@ -96,7 +96,7 @@ type Broker struct {
 	ids    *ids
 	// requestIDs is apart from ids, so a request more or less changes no later id.
 	requestIDs *ids
-	mux        *http.ServeMux
+	router     http.Handler // the routes, behind routerProblems
 	docs       docs
 	compat     compat
 	origins    []string
@@ -157,6 +157,7 @@ func New(opts Options) (*Broker, error) {
 	if b.logger == nil {
 		b.logger = slog.New(slog.DiscardHandler)
 	}
+	b.logger = slog.New(contextHandler{b.logger.Handler()})
 	if b.tokens == nil {
 		ttl := opts.TokenTTL
 		if ttl == 0 {
@@ -195,7 +196,7 @@ func New(opts Options) (*Broker, error) {
 	if opts.RequireNonce {
 		b.proofs.nonceSecret = b.ids.bytes(32)
 	}
-	b.mux = b.routes()
+	b.router = b.routerProblems(b.routes())
 	if err := b.play(); err != nil {
 		return nil, err
 	}
