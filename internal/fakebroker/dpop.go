@@ -8,12 +8,14 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json/jsontext"
-	"math/big"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
@@ -107,17 +109,23 @@ type proofClaims struct {
 }
 
 // openProof parses a proof and checks its signature against the key in its own
-// header, returning that key's RFC 7638 thumbprint.
+// header, returning that key's RFC 7638 thumbprint. golang-jwt verifies the
+// signature. What it doesn't check is checked here first: a repeated member,
+// which it would take the last of, a crit header and the jwk.
 func openProof(proof string) (jkt string, claims proofClaims, err error) {
+	notJWT := &proofError{reason: "the proof is not a signed JWT"}
+	// iat is the only number read, from the payload decoded here: the library's
+	// copy of the claims keeps numbers as text, so none overflows there.
+	parser := jwt.NewParser(jwt.WithValidMethods([]string{proofAlg}), jwt.WithStrictDecoding(),
+		jwt.WithoutClaimsValidation(), jwt.WithJSONNumber())
 	parts := strings.Split(proof, ".")
 	if len(parts) != 3 {
-		return "", claims, &proofError{reason: "the proof is not a signed JWT"}
+		return "", claims, notJWT
 	}
 	header, headerOK := decodePart(parts[0])
 	payload, payloadOK := decodePart(parts[1])
-	signature, sigErr := strictBase64.DecodeString(parts[2])
-	if !headerOK || !payloadOK || sigErr != nil {
-		return "", claims, &proofError{reason: "the proof is not a signed JWT"}
+	if !headerOK || !payloadOK {
+		return "", claims, notJWT
 	}
 
 	if typ, ok := decodeAs[string](header["typ"]); !ok || typ != "dpop+jwt" {
@@ -133,9 +141,10 @@ func openProof(proof string) (jkt string, claims proofClaims, err error) {
 	if err != nil {
 		return "", claims, err
 	}
-	signed := digestOf(parts[0] + "." + parts[1])
-	if len(signature) != 64 || !ecdsa.Verify(key, signed[:],
-		new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])) {
+	switch _, err := parser.Parse(proof, func(*jwt.Token) (any, error) { return key, nil }); {
+	case errors.Is(err, jwt.ErrTokenMalformed):
+		return "", claims, notJWT
+	case err != nil:
 		return "", claims, &proofError{reason: "the signature does not match the proof's key"}
 	}
 

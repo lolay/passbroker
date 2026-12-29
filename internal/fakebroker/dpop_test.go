@@ -2,6 +2,7 @@ package fakebroker_test
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
@@ -36,6 +37,16 @@ func badProofs(m *machine, good map[string]any) map[string]string {
 		return with(map[string]any{"typ": "dpop+jwt", "alg": "ES256", "jwk": m.jwk()}, name, value)
 	}
 	fresh := func() map[string]any { return with(good, "jti", newJTI()) }
+	encoded := func(v any) string {
+		data, err := json.Marshal(v)
+		require.NoError(m.t, err)
+		return string(data)
+	}
+	// repeated is v's JSON with one member written a second time, which no JWT
+	// library refuses on its own.
+	repeated := func(v any, member string) []byte { return []byte("{" + member + "," + encoded(v)[1:]) }
+	goodHeader := header("typ", "dpop+jwt")
+	jwkTwice := `{"typ":"dpop+jwt","alg":"ES256","jwk":` + string(repeated(m.jwk(), `"kty":"EC"`)) + "}"
 	parts := strings.Split(m.proof(fresh()), ".")
 	otherParts := strings.Split(m.proof(fresh()), ".")
 	return map[string]string{
@@ -50,6 +61,10 @@ func badProofs(m *machine, good map[string]any) map[string]string {
 		"alg none":                    m.sign(header("alg", "none"), fresh()),
 		"alg HS256":                   m.sign(header("alg", "HS256"), fresh()),
 		"crit":                        m.sign(header("crit", []string{"exp"}), fresh()),
+		"alg twice":                   m.signRaw(repeated(goodHeader, `"alg":"ES256"`), []byte(encoded(fresh()))),
+		"a claim twice":               m.signRaw([]byte(encoded(goodHeader)), repeated(fresh(), `"htm":"GET"`)),
+		"a jwk member twice":          m.signRaw([]byte(jwkTwice), []byte(encoded(fresh()))),
+		"four parts":                  parts[0] + "." + parts[1] + "." + parts[2] + "." + parts[2],
 		"no jwk":                      m.sign(header("jwk", nil), fresh()),
 		"private jwk":                 m.sign(header("jwk", private), fresh()),
 		"jwk off the curve":           m.sign(header("jwk", offCurve), fresh()),

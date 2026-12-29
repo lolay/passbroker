@@ -105,7 +105,12 @@ func (m *machine) sign(header, claims map[string]any) string {
 	require.NoError(m.t, err)
 	c, err := json.Marshal(claims)
 	require.NoError(m.t, err)
-	input := b64(h) + "." + b64(c)
+	return m.signRaw(h, c)
+}
+
+// signRaw signs a header and a payload as they are, JSON or not.
+func (m *machine) signRaw(header, payload []byte) string {
+	input := b64(header) + "." + b64(payload)
 	digest := sha256.Sum256([]byte(input))
 	r, s, err := ecdsa.Sign(rand.Reader, m.key, digest[:])
 	require.NoError(m.t, err)
