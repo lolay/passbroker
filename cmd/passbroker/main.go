@@ -1,4 +1,4 @@
-// Copyright 2026 The passbroker Authors
+// Copyright 2026 Lolay, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 // Command passbroker lends your logins to an agent session, on your approval.

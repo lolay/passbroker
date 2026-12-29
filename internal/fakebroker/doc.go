@@ -1,4 +1,4 @@
-// Copyright 2026 The passbroker Authors
+// Copyright 2026 Lolay, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 // Package fakebroker is a broker that speaks session/v1 from memory, so the CLI

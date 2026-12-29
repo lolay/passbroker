@@ -1,4 +1,4 @@
-// Copyright 2026 The passbroker Authors
+// Copyright 2026 Lolay, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 // Package buildinfo holds the version a build stamped into the binary, so

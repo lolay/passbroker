@@ -12,6 +12,6 @@ trap 'rm -f "$types"' EXIT
 
 go tool oapi-codegen -config "$config" -o "$types" "$document"
 {
-  printf '// Copyright 2026 The passbroker Authors\n// SPDX-License-Identifier: Apache-2.0\n\n'
+  printf '// Copyright 2026 Lolay, Inc.\n// SPDX-License-Identifier: Apache-2.0\n\n'
   cat "$types"
 } >"$out"

@@ -1,4 +1,4 @@
-// Copyright 2026 The passbroker Authors
+// Copyright 2026 Lolay, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 // Command fakebroker serves session/v1 from memory, for building and testing the
