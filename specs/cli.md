@@ -729,8 +729,8 @@ as [releasing.md](releasing.md) describes it:
   `README.md`; `checksums.txt`; GitHub Releases on `lolay/passbroker`.
 - Install: `brew install lolay/tap/passbroker`, `scoop bucket add lolay
   https://github.com/lolay/scoop-bucket` then `scoop install lolay/passbroker`,
-  `go install github.com/lolay/passbroker/cmd/passbroker@latest`, or the release
-  archive.
+  `go install github.com/lolay/passbroker/cmd/passbroker@latest` (Go 1.27 or later,
+  the floor in `go.mod`), or the release archive.
 - First release: `checksums.txt` only. Required in the CLI's launchable bar
   (roadmap m8, Q1): cosign signatures, SBOMs, Developer ID notarization for macOS and
   Authenticode for Windows.

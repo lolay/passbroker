@@ -22,7 +22,7 @@ base:
       - tool: go
         # Floor: the go line in go.mod (change both together). Below the pin in
         # .go-version is a warning.
-        version: ">=1.26.0"
+        version: ">=1.27.0"
         recommended_from: .go-version
         hint: https://go.dev/dl
       - tool: node

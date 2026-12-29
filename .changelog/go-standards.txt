@@ -1,0 +1,4 @@
+```release-note:changed
+Building from source (`go install`, `go run` or `make build`) needs Go 1.27 or later.
+The released binaries need no Go.
+```

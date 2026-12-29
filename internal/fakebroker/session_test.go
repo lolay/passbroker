@@ -372,7 +372,7 @@ func TestMintToken_Shapes(t *testing.T) {
 	t.Parallel()
 	providers := append(fakebroker.DefaultProviders(), fakebroker.Provider{
 		Connection: gen.ConnectionKindAPITOKEN,
-		Provider:   gen.Provider{ID: "keyed", MaxGrantSeconds: 60},
+		ID:         "keyed", MaxGrantSeconds: 60,
 	})
 	s := newServer(t, fakebroker.Options{Providers: providers})
 	m := started(t, s, "gcp github aws azure databricks fake keyed")

@@ -60,9 +60,8 @@ func DefaultConfig() gen.Config {
 // be too long for one provider alone.
 func DefaultProviders() []Provider {
 	row := func(id, name, docs string, maxGrant int, deliveries ...gen.Delivery) Provider {
-		return Provider{Connection: gen.ConnectionKindOAUTH, Provider: gen.Provider{
-			ID: id, DisplayName: name, DocsURL: docs, MaxGrantSeconds: maxGrant, Deliveries: deliveries,
-		}}
+		return Provider{Connection: gen.ConnectionKindOAUTH,
+			ID: id, DisplayName: name, DocsURL: docs, MaxGrantSeconds: maxGrant, Deliveries: deliveries}
 	}
 	return []Provider{
 		row("gcp", "Google Cloud", "https://docs.cloud.google.com/sdk/gcloud", longestGrantSeconds,

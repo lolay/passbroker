@@ -138,10 +138,8 @@ func New(opts Options) (*Broker, error) {
 		deviceCodes: map[digest]*ask{}, accessTokens: map[digest]*accessToken{},
 		refreshTokens: map[digest]*session{}, failing: map[string]bool{},
 		rejectAttestation: opts.RejectAttestation,
-		world: world{
-			providers: opts.Providers, organizations: opts.Organizations, people: opts.People,
-			notConnected: opts.NotConnected, notAllowed: opts.NotAllowed, config: DefaultConfig(),
-		},
+		providers:         opts.Providers, organizations: opts.Organizations, people: opts.People,
+		notConnected: opts.NotConnected, notAllowed: opts.NotAllowed, config: DefaultConfig(),
 	}
 	if b.clock == nil {
 		b.clock = SystemClock{}
