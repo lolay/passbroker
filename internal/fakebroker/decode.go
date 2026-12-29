@@ -58,6 +58,19 @@ func decodeAs[T any](raw jsontext.Value) (T, bool) {
 	return v, true
 }
 
+// cappedBody reads r's body up to maxBodyBytes. Past it, MaxBytesReader has the
+// server close the connection, which only the server's own writer can be told,
+// so the wrappers are taken off first.
+func cappedBody(w http.ResponseWriter, r *http.Request) io.ReadCloser {
+	for {
+		wrapper, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		}
+		w = wrapper.Unwrap()
+	}
+}
+
 // --- JSON bodies --------------------------------------------------------------
 
 // readJSON returns the members of a request's JSON object.
@@ -65,7 +78,7 @@ func readJSON(w http.ResponseWriter, r *http.Request) (object, error) {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		return nil, blankProblem(http.StatusUnsupportedMediaType, "the body must be application/json")
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	body, err := io.ReadAll(cappedBody(w, r))
 	if err != nil {
 		if _, tooLong := errors.AsType[*http.MaxBytesError](err); tooLong {
 			return nil, blankProblem(http.StatusRequestEntityTooLarge, "the body is too long")
@@ -253,7 +266,7 @@ func readForm(w http.ResponseWriter, r *http.Request) (form, error) {
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/x-www-form-urlencoded" {
 		return nil, invalidRequest("the body must be application/x-www-form-urlencoded")
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	body, err := io.ReadAll(cappedBody(w, r))
 	if err != nil {
 		return nil, invalidRequest("the body could not be read, or is too long")
 	}

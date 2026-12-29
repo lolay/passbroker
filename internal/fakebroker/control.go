@@ -118,7 +118,7 @@ func (b *Broker) controlBody(w http.ResponseWriter, r *http.Request, dst any) er
 // The control API's bodies. Every member is optional except seconds.
 type (
 	approvalBody struct {
-		GrantSeconds *int     `json:"grantSeconds" validate:"omitnil,min=1" detail:"must be at least 1"`
+		GrantSeconds *int     `json:"grantSeconds" validate:"omitnil,min=1" detail:"must be a whole number, at least 1"`
 		Number       string   `json:"number"`
 		Account      string   `json:"account"`
 		Providers    []string `json:"providers"`

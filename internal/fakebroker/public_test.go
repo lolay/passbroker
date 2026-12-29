@@ -156,3 +156,16 @@ func TestVersions(t *testing.T) {
 		}
 	}
 }
+
+// A body past the limit closes the connection, so the rest of it isn't read.
+func TestBodies_ALongOneClosesTheConnection(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, fakebroker.Options{})
+	req := request(t, http.MethodPost, s.url+"/oauth/device_authorization",
+		"application/x-www-form-urlencoded", "a="+strings.Repeat("a", 65<<10))
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	require.True(t, resp.Close)
+}
