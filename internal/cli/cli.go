@@ -1,3 +1,6 @@
+// Copyright 2026 The passbroker Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Package cli is the passbroker command line: the root command, its global
 // flags and exit codes, and a stub for each session command that isn't built
 // yet (specs/cli.md).

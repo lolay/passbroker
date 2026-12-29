@@ -5,10 +5,10 @@
 # fail, which CI does. golangci-lint, govulncheck and oapi-codegen are `tool`
 # dependencies in go.mod, and the Makefile runs oasdiff with `go run`, so Go is all
 # they need. Redocly, the OpenAPI linter, is in package.json and needs node and
-# npm.
+# npm. `make test` runs with the race detector, which needs a C compiler.
 #
 # Profile hierarchy:
-#   base    - git + go + node + npm
+#   base    - git + cc + go + node + npm
 #   default - extends base, adds goreleaser
 #   release - same as default
 
@@ -19,6 +19,8 @@ base:
         hint: https://git-scm.com
   - group: Toolchain
     items:
+      - tool: cc
+        hint: "a C compiler, for go test -race: xcode-select --install, or apt install build-essential"
       - tool: go
         # Floor: the go line in go.mod (change both together). Below the pin in
         # .go-version is a warning.

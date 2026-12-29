@@ -41,8 +41,6 @@ LDFLAGS       := -X $(BUILDINFO_PKG).Version=$(RELEASE) \
 # The session/v1 contract and its tools. Redocly is pinned in package.json and
 # its lockfile; oasdiff here, run with `go run` so it shares no dependency with
 # go.mod; oapi-codegen is a go.mod tool. The paths are also in scripts/.
-OPENAPI    := openapi/session-v1.yaml
-GEN_CONFIG := internal/broker/gen/oapi-codegen.yaml
 GEN_OUT    := internal/broker/gen/types.gen.go
 OASDIFF    := go run github.com/oasdiff/oasdiff@v1.46.0
 REDOCLY    := node_modules/.bin/redocly
@@ -137,7 +135,7 @@ clean: ## Remove build artifacts (bin/, dist/, the generated man page)
 ##@ Contract
 
 generate: ## Write the Go types from the OpenAPI document
-	go tool oapi-codegen -config $(GEN_CONFIG) -o $(GEN_OUT) $(OPENAPI)
+	scripts/generate.sh $(GEN_OUT)
 
 generate-check: ## Fail if `make generate` would change the Go types; writes nothing
 	scripts/check-generated.sh

@@ -1,3 +1,6 @@
+// Copyright 2026 The passbroker Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Command fakebroker serves session/v1 from memory, for building and testing the
 // CLI without the hosted service (specs/fake-broker.md).
 package main

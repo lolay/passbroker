@@ -1,0 +1,27 @@
+# govulncheck on a schedule: a new advisory can fail code that hasn't changed.
+# Every pull request runs it too, in `make ci` (ci.yml).
+name: vuln
+
+on:
+  schedule:
+    - cron: "37 13 * * *" # daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vuln:
+    name: make vuln
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: .go-version
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: make vuln
+        run: make vuln
