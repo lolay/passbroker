@@ -177,6 +177,7 @@ func New(opts Options) (*Broker, error) {
 	if b.people == nil {
 		b.people = DefaultPeople()
 	}
+	b.world = b.clone() // before it is checked, so what is checked is what stays
 	if err := b.validate(); err != nil {
 		return nil, err
 	}

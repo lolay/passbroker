@@ -109,6 +109,25 @@ type world struct {
 	config        gen.Config
 }
 
+// clone copies every slice, so the world shares none with whoever made it.
+func (w world) clone() world {
+	w.providers = slices.Clone(w.providers)
+	for i := range w.providers {
+		w.providers[i].Deliveries = slices.Clone(w.providers[i].Deliveries)
+	}
+	w.organizations = slices.Clone(w.organizations)
+	for i := range w.organizations {
+		w.organizations[i].DefaultProviders = slices.Clone(w.organizations[i].DefaultProviders)
+	}
+	w.people = slices.Clone(w.people)
+	for i := range w.people {
+		w.people[i].Organizations = slices.Clone(w.people[i].Organizations)
+	}
+	w.notConnected = slices.Clone(w.notConnected)
+	w.notAllowed = slices.Clone(w.notAllowed)
+	return w
+}
+
 func (w *world) validate() error {
 	if len(w.people) == 0 {
 		return fmt.Errorf("there is nobody to approve")

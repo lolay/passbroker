@@ -284,7 +284,7 @@ func (b *Broker) sessionView(s *session) gen.Session {
 		WebURL: s.origin + "/sessions/" + s.name,
 	}
 	for _, g := range s.grants {
-		v.Grants = append(v.Grants, *g)
+		v.Grants = append(v.Grants, grantView(*g))
 	}
 	if s.organization != nil {
 		v.Organization = s.organization.view()
@@ -298,7 +298,7 @@ func (b *Broker) sessionView(s *session) gen.Session {
 		v.Approver = &gen.Approver{
 			AccountID: s.person.AccountID, Email: s.person.Email, DisplayName: s.person.DisplayName,
 		}
-		v.MaxGrantSeconds = &s.maxGrant
+		v.MaxGrantSeconds = new(s.maxGrant)
 		for i := range b.providers {
 			if id := b.providers[i].ID; b.unavailable(s.organization, s.person, id) == "" {
 				v.Requestable = append(v.Requestable, id)
@@ -319,17 +319,40 @@ func (k *ask) view() gen.Ask {
 	v := gen.Ask{
 		ID: k.id, Kind: k.kind, State: k.state, Number: k.number, ExpiresAt: k.expiresAt,
 		Providers: append([]gen.AskProvider{}, k.providers...),
-		Results:   append([]gen.Result{}, k.results...),
+		Results:   make([]gen.Result, 0, len(k.results)),
+	}
+	for _, r := range k.results {
+		v.Results = append(v.Results, resultView(r))
 	}
 	if k.kind == gen.AskKindSTART {
 		uri, complete := k.verificationURIs()
-		v.UserCode, v.VerificationURI, v.VerificationURIComplete = &k.userCode, &uri, &complete
+		v.UserCode, v.VerificationURI, v.VerificationURIComplete = new(k.userCode), &uri, &complete
 	}
 	if k.endReason != "" {
 		help := helpURL(string(k.endReason))
-		v.EndReason, v.HelpURL = &k.endReason, &help
+		v.EndReason, v.HelpURL = new(k.endReason), &help
 	}
 	return v
+}
+
+// A view goes to callers of Sessions and the person's side, so it shares no
+// pointer with what the broker keeps.
+func grantView(g gen.Grant) gen.Grant {
+	g.ClearedAt, g.HelpURL, g.RevokedReason = copyOf(g.ClearedAt), copyOf(g.HelpURL), copyOf(g.RevokedReason)
+	return g
+}
+
+func resultView(r gen.Result) gen.Result {
+	r.ExpiresAt, r.HelpURL, r.Next, r.Reason = copyOf(r.ExpiresAt), copyOf(r.HelpURL), copyOf(r.Next), copyOf(r.Reason)
+	return r
+}
+
+// copyOf is a pointer to a copy of what p points to, or nil.
+func copyOf[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	return new(*p)
 }
 
 func (k *ask) verificationURIs() (uri, complete string) {
