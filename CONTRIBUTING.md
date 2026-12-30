@@ -55,10 +55,10 @@ request, and builds and tests on the oldest supported Go.
 | Folder | Holds |
 |--------|-------|
 | `api/contract/` | session/v1: the OpenAPI document and `compat.yaml` |
-| `api/fake/` | the fake broker's command; its package is `api/internal/fakebroker` |
+| `api/fake/` | the fake broker's command; its package is `internal/fakebroker` |
 | `api/conformance/` | the suite a broker proves itself with |
 | `cli/` | the `passbroker` command |
-| `internal/` | code the CLI and the API share: the generated types and the build version |
+| `internal/` | code the CLI and the API share: the fake broker, the generated types and the build version |
 
 ## Design first
 

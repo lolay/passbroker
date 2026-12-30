@@ -204,7 +204,7 @@ clean; `make generate` leaves no diff.
 
 #### ✅ s2 - Fake broker core
 
-`api/internal/fakebroker` and an `api/fake/cmd/fakebroker` that serves it on loopback: device
+`internal/fakebroker` and an `api/fake/cmd/fakebroker` that serves it on loopback: device
 authorization and token endpoints with DPoP, sessions, asks, grants, mint, end,
 catalog, config (operation 12), SSE events with heartbeat, `304` polling, problems,
 strict decoding, an injected `Clock`; the person's side as methods and the refusals
@@ -237,8 +237,7 @@ fake, with the `fake` provider's token file standing in for a real tool. Tag
 `Idempotency-Key`, problem mapping, the version check both ways, operation 12 read
 once and held in memory), `cli/internal/platform` (detection only; attestation is m7).
 Before the first of its commands lands (s2), `ci.yml` also runs the tests on macOS
-and Windows. Check: unit tests against the fake
-([fake-broker.md](fake-broker.md), Q2).
+and Windows. Check: unit tests against the in-process fake.
 
 #### ⬜ s2 - start, status and waiting
 

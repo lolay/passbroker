@@ -13,13 +13,12 @@ is first proven against.
 
 ## What it is
 
-- **A package**, `api/internal/fakebroker`: `fakebroker.New(opts) (*Broker, error)`
+- **A package**, `internal/fakebroker`: `fakebroker.New(opts) (*Broker, error)`
   returns an `http.Handler` with every session/v1 route, plus the person's side as
   methods (`Approve`, `Deny`, `EnterCode`, `RevokeSession`, `Refuse`, ...), which the
-  control API calls too. The error is for options that contradict each other.
-  Tests under `api/` start it in-process with `httptest.NewServer`, so they need no
-  ports, no network and no build step. Go keeps `cli/` from importing it, so how
-  the CLI's tests run it is open (Q2).
+  control API calls too. The error is for options that contradict each other. The
+  CLI's tests start it in-process with `httptest.NewServer`, so they need
+  no ports, no network and no build step.
 - **A binary**, `api/fake/cmd/fakebroker`, for hand testing, demos and other people's
   CI. `make build` builds it with the CLI, and `make fake-run` builds, then
   serves on `127.0.0.1:8787` ([cli.md](cli.md) "Makefile") and prints
@@ -249,9 +248,6 @@ rate-limit (no `429`), or fail a provider's own prompt (`PROMPT_DENIED`,
 - **Q1. Ship `fakebroker` in releases?** (a) No, `go install` only: its users are
   CI and broker authors, who have Go. (b) Yes, as a separate archive, for machines
   without Go. Answered: (a), 2026-12-25.
-- **Q2. Where does the fake's package live once the CLI's tests need it?** It is in
-  `api/internal/`, which only `api/` can import: its exported API uses the types in
-  the root `internal/`, so it isn't made public. (a) Move it to the root
-  `internal/`, where code two components share goes; the CLI's tests run it
-  in-process. (b) Leave it, and the CLI's tests run the binary. Open; needed before
-  roadmap m4.
+- **Q2. Where does the fake's package live?** (a) The root `internal/`, since the
+  conformance suite and the CLI's tests both use it. (b) `api/internal/`, which
+  `cli/` can't import. Answered: (a), 2026-12-30.
