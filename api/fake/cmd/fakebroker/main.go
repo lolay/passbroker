@@ -24,7 +24,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/lolay/passbroker/api/internal/fakebroker"
+	"github.com/lolay/passbroker/internal/fakebroker"
 )
 
 const (

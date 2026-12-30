@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lolay/passbroker/api/conformance"
-	"github.com/lolay/passbroker/api/internal/fakebroker"
+	"github.com/lolay/passbroker/internal/fakebroker"
 )
 
 const (

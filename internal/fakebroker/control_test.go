@@ -12,8 +12,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/lolay/passbroker/api/internal/fakebroker"
 	"github.com/lolay/passbroker/internal/broker/gen"
+	"github.com/lolay/passbroker/internal/fakebroker"
 )
 
 // control calls the control API, with a JSON body when there is one.

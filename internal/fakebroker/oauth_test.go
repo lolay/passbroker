@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lolay/passbroker/api/internal/fakebroker"
 	"github.com/lolay/passbroker/internal/broker/gen"
+	"github.com/lolay/passbroker/internal/fakebroker"
 )
 
 const jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln"

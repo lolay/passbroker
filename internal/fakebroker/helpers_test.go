@@ -24,8 +24,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/lolay/passbroker/api/internal/fakebroker"
 	"github.com/lolay/passbroker/internal/broker/gen"
+	"github.com/lolay/passbroker/internal/fakebroker"
 )
 
 var epoch = time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)

@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lolay/passbroker/api/contract"
-	"github.com/lolay/passbroker/api/internal/fakebroker"
 	"github.com/lolay/passbroker/internal/broker/gen"
+	"github.com/lolay/passbroker/internal/fakebroker"
 )
 
 func TestListProviders(t *testing.T) {
@@ -109,7 +109,7 @@ func TestUnknownRoutes(t *testing.T) {
 
 func TestVersions(t *testing.T) {
 	t.Parallel()
-	file, err := os.ReadFile("../../contract/compat.yaml")
+	file, err := os.ReadFile("../../api/contract/compat.yaml")
 	require.NoError(t, err)
 	declared := regexp.MustCompile(`(?m)^contract: (\S+)$`).FindSubmatch(file)
 	minimum := regexp.MustCompile(`(?m)^minimumCli: (\S+)$`).FindSubmatch(file)

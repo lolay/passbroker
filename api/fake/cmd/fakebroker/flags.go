@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lolay/passbroker/api/internal/fakebroker"
 	"github.com/lolay/passbroker/internal/broker/gen"
+	"github.com/lolay/passbroker/internal/fakebroker"
 )
 
 // longestGrant is what nothing raises a grant past (specs/session-v1.md "Grant
