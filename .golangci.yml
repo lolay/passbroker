@@ -2,8 +2,8 @@
 # in go.mod; `make lint` runs it.
 #
 # Linters: the v2 "standard" set (errcheck, govet with every analyzer,
-# ineffassign, staticcheck, unused) plus bodyclose, errorlint, gosec, misspell,
-# modernize and revive, with gofmt and goimports as formatters.
+# ineffassign, staticcheck, unused) plus bodyclose, depguard, errorlint, gosec,
+# misspell, modernize and revive, with gofmt and goimports as formatters.
 version: "2"
 
 run:
@@ -13,12 +13,21 @@ linters:
   default: standard
   enable:
     - bodyclose
+    - depguard
     - errorlint
     - gosec
     - misspell
     - modernize
     - revive
   settings:
+    depguard:
+      rules:
+        cli-ships-no-fake:
+          list-mode: lax # only what is denied below
+          files: ["${base-path}/cli/**", "!$test"]
+          deny:
+            - pkg: github.com/lolay/passbroker/internal/fakebroker
+              desc: the fake broker approves without real auth, so it never ships in the CLI
     govet:
       enable-all: true
   exclusions:
