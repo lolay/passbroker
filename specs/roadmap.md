@@ -59,8 +59,8 @@ the working CLI through m7. Releases before it carry checksums only.
 | Id | What | From | To | Artifact |
 |---|---|---|---|---|
 | H1 | Design specs approved | this repo m1 and the commercial design specs | both repos start building | `specs/cli.md`, `specs/session-v1.md`, `specs/fake-broker.md` approved (their Status lines, 2026-12-24) |
-| H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.1.0`: `openapi/session-v1.yaml`, `compat.yaml`, `conformance/`, `internal/fakebroker` |
-| H3 | Hosted broker serves session/v1 on dev | hosted broker | this repo m7 | `https://api.passbroker.dev` passing `conformance/` at `v0.1.0`+, web approve, a Google connection |
+| H2 | Contract and conformance released | this repo m3 | hosted broker's session/v1 work | tag `v0.1.0`: the OpenAPI document, `compat.yaml`, the conformance suite and the fake broker |
+| H3 | Hosted broker serves session/v1 on dev | hosted broker | this repo m7 | `https://api.passbroker.dev` passing the conformance suite at `v0.1.0`+, web approve, a Google connection |
 | H4 | CLI with the gcp adapter released | this repo m5 | the joint GCP end-to-end test | tag `v0.3.0` |
 | H5 | Dogfooding starts | joint test | this repo m8 and the hosted broker's later milestones | the Owner's own agent sessions running on the hosted broker in production |
 | H6 | Hosted connector's `approve` tool on dev | hosted broker | this repo m8 (agent guide) | the tool live on `mcp.passbroker.dev` |
@@ -74,7 +74,7 @@ released conformance suite doesn't test.
 Runs are planned and driven from outside this repo, and one run can span this repo
 and others. A step here that needs a handoff names it (`Needs: H3`) and waits on
 that handoff's gate check, while the rest of the run carries on: H3 by running
-`conformance/` against `https://api.passbroker.dev`, H6 by the tool appearing in
+the conformance suite against `https://api.passbroker.dev`, H6 by the tool appearing in
 `mcp.passbroker.dev`'s tool list. A run that needs a session/v1 change makes it here
 first, as a PR and a release tag ("Handoffs"), before anything elsewhere builds on
 it. `AGENTS.md` carries `Merge deploys: nothing` (the Owner approved it
@@ -147,8 +147,8 @@ the whole release path; its first run is `v0.1.0`, after m3.
 
 #### ✅ s1 - Repo baseline
 
-`go.mod` (`github.com/lolay/passbroker`), `.go-version`, `cmd/passbroker/main.go`
-as the composition root, `internal/{cli,buildinfo}`, `LICENSE` (Apache-2.0),
+`go.mod` (`github.com/lolay/passbroker`), `.go-version`, `cli/cmd/passbroker/main.go`
+as the composition root, `cli/internal/cli`, `internal/buildinfo`, `LICENSE` (Apache-2.0),
 `README.md` (in place since m1, nowline's shape: the pitch, a quick start, then the
 reference and contributing; s4 drops its "Status: design" banner once `v0.1.0`
 installs), `AGENTS.md` and `CLAUDE.md` (in place since
@@ -194,7 +194,7 @@ that proves it. Its tag is the first release, `v0.1.0` (H2).
 
 #### ✅ s1 - The OpenAPI document
 
-`openapi/session-v1.yaml` (OpenAPI 3.1) from [session-v1.md](session-v1.md): every
+`api/contract/session-v1.yaml` (OpenAPI 3.1) from [session-v1.md](session-v1.md): every
 operation, schema, enum and problem type; `readOnly` on output fields. Generated
 Go types (`oapi-codegen`, types only) under `internal/broker/gen`. CI: Spectral
 lint (or `redocly lint`) and `oasdiff breaking` against the last tag. `compat.yaml`
@@ -204,7 +204,7 @@ clean; `make generate` leaves no diff.
 
 #### ✅ s2 - Fake broker core
 
-`internal/fakebroker` and a `cmd/fakebroker` that serves it on loopback: device
+`internal/fakebroker` and an `api/fake/cmd/fakebroker` that serves it on loopback: device
 authorization and token endpoints with DPoP, sessions, asks, grants, mint, end,
 catalog, config (operation 12), SSE events with heartbeat, `304` polling, problems,
 strict decoding, an injected `Clock`; the person's side as methods and the refusals
@@ -215,12 +215,12 @@ handler tests per operation.
 #### ✅ s3 - Playing the person
 
 The control API, scenarios and the `/approve` HTML page from
-[fake-broker.md](fake-broker.md); `cmd/fakebroker`'s flags; `make fake-run` ([cli.md](cli.md) "Makefile"). Check: the
+[fake-broker.md](fake-broker.md); `api/fake/cmd/fakebroker`'s flags; `make fake-run` ([cli.md](cli.md) "Makefile"). Check: the
 full F1 flow by hand with `curl` and a browser, recorded in the PR.
 
 #### ✅ s4 - Conformance suite
 
-`conformance/` with the `Person` interface, run against the fake in CI. Check:
+`api/conformance/` with the `Person` interface, run against the fake in CI. Check:
 every case in session-v1.md "Conformance suite" present and passing; a deliberately
 broken fake fails it (one mutation per area, in the test file).
 
@@ -232,10 +232,10 @@ fake, with the `fake` provider's token file standing in for a real tool. Tag
 
 #### ⬜ s1 - Session state and broker client
 
-`internal/session` (state directory, key, `session.json`, manifest, file modes),
-`internal/broker` (session/v1 client with DPoP, retries honoring `Retry-After`,
+`cli/internal/session` (state directory, key, `session.json`, manifest, file modes),
+`cli/internal/broker` (session/v1 client with DPoP, retries honoring `Retry-After`,
 `Idempotency-Key`, problem mapping, the version check both ways, operation 12 read
-once and held in memory), `internal/platform` (detection only; attestation is m7).
+once and held in memory), `cli/internal/platform` (detection only; attestation is m7).
 Before the first of its commands lands (s2), `ci.yml` also runs the tests on macOS
 and Windows. Check: unit tests against the in-process fake.
 
@@ -243,7 +243,7 @@ and Windows. Check: unit tests against the in-process fake.
 
 `start` and `status` with the live area, non-terminal output, `--no-wait`,
 `--wait`, `--json`, `--qr-file`, the exit ladder (with `5` for a refusal), `.passbroker.yaml`, org
-resolution, and `internal/i18n` with the English bundle and `--locale`. Check: golden tests for F1, F2, F3, F7, F8 and every exit code, each
+resolution, and `cli/internal/i18n` with the English bundle and `--locale`. Check: golden tests for F1, F2, F3, F7, F8 and every exit code, each
 against a fake scenario (`refuse=` and `pause=` for F8).
 
 #### ⬜ s3 - serve and the watcher

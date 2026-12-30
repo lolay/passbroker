@@ -40,7 +40,7 @@ const (
 
 // suite is one run against a target.
 type suite struct {
-	contract  *contract
+	contract  *openAPI
 	target    Target
 	endpoints gen.OAuthMetadata
 	config    gen.Config

@@ -10,7 +10,7 @@ import (
 	"github.com/goccy/go-yaml"
 	"golang.org/x/mod/semver"
 
-	"github.com/lolay/passbroker"
+	"github.com/lolay/passbroker/api/contract"
 	"github.com/lolay/passbroker/internal/broker/gen"
 )
 
@@ -21,13 +21,13 @@ type compat struct {
 }
 
 // loadCompat reads the embedded compat.yaml, with either value overridden.
-func loadCompat(contract, minimumCLI string) (compat, error) {
+func loadCompat(contractVersion, minimumCLI string) (compat, error) {
 	var c compat
-	if err := yaml.Unmarshal(passbroker.CompatYAML, &c); err != nil {
+	if err := yaml.Unmarshal(contract.CompatYAML, &c); err != nil {
 		return c, fmt.Errorf("read compat.yaml: %w", err)
 	}
-	if contract != "" {
-		c.Contract = contract
+	if contractVersion != "" {
+		c.Contract = contractVersion
 	}
 	if minimumCLI != "" {
 		c.MinimumCLI = minimumCLI

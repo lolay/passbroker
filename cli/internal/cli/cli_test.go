@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/lolay/passbroker/internal/cli"
+	"github.com/lolay/passbroker/cli/internal/cli"
 )
 
 func TestRun_Help(t *testing.T) {

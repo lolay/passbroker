@@ -15,7 +15,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/lolay/passbroker"
+	"github.com/lolay/passbroker/api/contract"
 	"github.com/lolay/passbroker/internal/broker/gen"
 )
 
@@ -69,7 +69,7 @@ type response struct {
 // loadDocs turns the embedded OpenAPI document into JSON and into a page.
 func loadDocs() (docs, error) {
 	var tree any
-	if err := yaml.Unmarshal(passbroker.OpenAPIYAML, &tree); err != nil {
+	if err := yaml.Unmarshal(contract.OpenAPIYAML, &tree); err != nil {
 		return docs{}, fmt.Errorf("read the OpenAPI document: %w", err)
 	}
 	raw, err := json.Marshal(tree)

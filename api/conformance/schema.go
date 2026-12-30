@@ -17,11 +17,11 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lolay/passbroker"
+	"github.com/lolay/passbroker/api/contract"
 )
 
-// contract is the OpenAPI document, to check what a broker answers.
-type contract struct {
+// openAPI is the OpenAPI document, to check what a broker answers.
+type openAPI struct {
 	events     *openapi3.Schema // of one event's data
 	basePath   string
 	operations []operation
@@ -35,13 +35,13 @@ type operation struct {
 
 var parameter = regexp.MustCompile(`\\\{[^}]*\\\}`)
 
-func loadContract(t *testing.T, baseURL string) *contract {
+func loadContract(t *testing.T, baseURL string) *openAPI {
 	t.Helper()
-	doc, err := openapi3.NewLoader().LoadFromData(passbroker.OpenAPIYAML)
+	doc, err := openapi3.NewLoader().LoadFromData(contract.OpenAPIYAML)
 	require.NoError(t, err, "read the OpenAPI document")
 	base, err := url.Parse(baseURL)
 	require.NoError(t, err, "Target.BaseURL")
-	c := &contract{basePath: base.EscapedPath()}
+	c := &openAPI{basePath: base.EscapedPath()}
 	for path, item := range doc.Paths.Map() {
 		pattern := regexp.MustCompile("^" + parameter.ReplaceAllString(regexp.QuoteMeta(path), `[^/:]+`) + "$")
 		for method, op := range item.Operations() {
@@ -63,7 +63,7 @@ func matches(t *testing.T, schema *openapi3.Schema, raw []byte, what string) {
 
 // check holds a response to what the document says its operation answers. A call
 // to no operation, which some cases make on purpose, isn't held to anything.
-func (c *contract) check(t *testing.T, req *http.Request, r *reply) {
+func (c *openAPI) check(t *testing.T, req *http.Request, r *reply) {
 	t.Helper()
 	path := strings.TrimPrefix(req.URL.EscapedPath(), c.basePath)
 	i := slices.IndexFunc(c.operations, func(o operation) bool {

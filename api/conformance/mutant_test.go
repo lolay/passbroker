@@ -25,7 +25,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/lolay/passbroker/conformance"
+	"github.com/lolay/passbroker/api/conformance"
 	"github.com/lolay/passbroker/internal/fakebroker"
 )
 

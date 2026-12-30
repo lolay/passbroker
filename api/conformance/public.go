@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/mod/semver"
 
-	"github.com/lolay/passbroker"
+	"github.com/lolay/passbroker/api/contract"
 	"github.com/lolay/passbroker/internal/broker/gen"
 )
 
@@ -90,7 +90,7 @@ func suiteContract(t *testing.T) string {
 	var compat struct {
 		Contract string `yaml:"contract"`
 	}
-	require.NoError(t, yaml.Unmarshal(passbroker.CompatYAML, &compat))
+	require.NoError(t, yaml.Unmarshal(contract.CompatYAML, &compat))
 	return compat.Contract
 }
 

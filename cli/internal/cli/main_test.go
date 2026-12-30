@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lolay/passbroker/internal/cli"
+	"github.com/lolay/passbroker/cli/internal/cli"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")

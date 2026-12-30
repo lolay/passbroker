@@ -10,8 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/lolay/passbroker/cli/internal/cli"
 	"github.com/lolay/passbroker/internal/buildinfo"
-	"github.com/lolay/passbroker/internal/cli"
 )
 
 func main() {
