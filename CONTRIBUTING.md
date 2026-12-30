@@ -42,13 +42,23 @@ reference.
 make build     # compile bin/passbroker and bin/fakebroker
 make test      # go test -race -cover ./...
 make format    # apply gofmt and goimports, tidy go.mod
-make generate  # rewrite the Go types after changing openapi/session-v1.yaml
+make generate  # rewrite the Go types after changing api/contract/session-v1.yaml
 make ci        # everything CI runs: run it before you push
 make fake-run  # serve the fake broker on 127.0.0.1:8787
 ```
 
 CI runs `make ci`, `make doctor STRICT=1` and `make release-check` on every pull
 request, and builds and tests on the oldest supported Go.
+
+## Layout
+
+| Folder | Holds |
+|--------|-------|
+| `api/contract/` | session/v1: the OpenAPI document and `compat.yaml` |
+| `api/fake/` | the fake broker's command; its package is `api/internal/fakebroker` |
+| `api/conformance/` | the suite a broker proves itself with |
+| `cli/` | the `passbroker` command |
+| `internal/` | code the CLI and the API share: the generated types and the build version |
 
 ## Design first
 
@@ -58,7 +68,7 @@ The specs in [`specs/`](./specs) describe the product as built plus what's next:
 [`roadmap.md`](./specs/roadmap.md). A pull request that changes behavior changes
 the spec with it, or says in its description why it doesn't. A change to
 session/v1 always starts here, in
-[`openapi/session-v1.yaml`](./openapi/session-v1.yaml) and its spec together.
+[`api/contract/session-v1.yaml`](./api/contract/session-v1.yaml) and its spec together.
 
 ## Making changes
 
@@ -66,8 +76,8 @@ session/v1 always starts here, in
   (`fmt.Errorf("...: %w", err)`).
 - A new Go file starts with the two-line licence header the others have.
 - New behavior needs tests, beside the code as `_test.go` files.
-- The files in `internal/cli/testdata/` hold the CLI's output. After a change that
-  is meant to alter it, rewrite them with `go test ./internal/cli -update` and read
+- The files in `cli/internal/cli/testdata/` hold the CLI's output. After a change that
+  is meant to alter it, rewrite them with `go test ./cli/internal/cli -update` and read
   the diff.
 - Tests never touch the network or your real home directory.
 - Keep it cross-platform: build paths with `filepath`.

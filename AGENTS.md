@@ -44,7 +44,7 @@ built versus planned.
 | When you | Update |
 |---|---|
 | Add, rename or remove a command, flag or env var | `specs/cli.md`, `README.md` |
-| Change a session/v1 operation, field, enum or problem type | `specs/session-v1.md`, `openapi/session-v1.yaml`, `conformance/` |
+| Change a session/v1 operation, field, enum or problem type | `specs/session-v1.md`, `api/contract/session-v1.yaml`, `api/conformance/` |
 | Change the fake broker's flags, scenarios or control API | `specs/fake-broker.md` |
 | Finish, add or reorder a milestone | `specs/roadmap.md` |
 

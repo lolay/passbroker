@@ -13,7 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	passbroker "github.com/lolay/passbroker/api/contract"
+	"github.com/lolay/passbroker/api/contract"
 	"github.com/lolay/passbroker/api/internal/fakebroker"
 	"github.com/lolay/passbroker/internal/broker/gen"
 )
@@ -68,7 +68,7 @@ func TestDocs(t *testing.T) {
 	require.Equal(t, http.StatusOK, page.status)
 	require.Contains(t, page.header.Get("Content-Type"), "text/html")
 	require.Contains(t, page.header.Get("Content-Security-Policy"), "default-src 'none'")
-	ids := regexp.MustCompile(`operationId: (\w+)`).FindAllSubmatch(passbroker.OpenAPIYAML, -1)
+	ids := regexp.MustCompile(`operationId: (\w+)`).FindAllSubmatch(contract.OpenAPIYAML, -1)
 	require.Len(t, ids, 17)
 	for _, id := range ids {
 		require.Contains(t, string(page.body), `<section id="`+string(id[1])+`">`)
@@ -111,10 +111,10 @@ func TestVersions(t *testing.T) {
 	t.Parallel()
 	file, err := os.ReadFile("../../contract/compat.yaml")
 	require.NoError(t, err)
-	contract := regexp.MustCompile(`(?m)^contract: (\S+)$`).FindSubmatch(file)
+	declared := regexp.MustCompile(`(?m)^contract: (\S+)$`).FindSubmatch(file)
 	minimum := regexp.MustCompile(`(?m)^minimumCli: (\S+)$`).FindSubmatch(file)
 	shipped := newServer(t, fakebroker.Options{})
-	require.Equal(t, string(contract[1]), shipped.get(t, "/session/v1/config").header.Get("Passbroker-Contract"))
+	require.Equal(t, string(declared[1]), shipped.get(t, "/session/v1/config").header.Get("Passbroker-Contract"))
 
 	ask := func(s *server, method, path, agent string) *reply {
 		req := request(t, method, s.url+path, "", "")

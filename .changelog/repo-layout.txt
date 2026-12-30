@@ -1,0 +1,12 @@
+```release-note:changed
+`go install` and `go run` take new paths:
+`github.com/lolay/passbroker/cli/cmd/passbroker` and
+`github.com/lolay/passbroker/api/fake/cmd/fakebroker`. Homebrew, Scoop and the
+release archives don't change.
+```
+
+```release-note:changed
+Go importers: the conformance suite is `github.com/lolay/passbroker/api/conformance`,
+and the contract's files are `github.com/lolay/passbroker/api/contract`, package
+`contract`, in place of the module's root package.
+```

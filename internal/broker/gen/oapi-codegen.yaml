@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
-# `make generate`: Go types only from openapi/session-v1.yaml, no server or client.
+# `make generate`: Go types only from api/contract/session-v1.yaml, no server or client.
 # The output path is the Makefile's (and scripts/check-generated.sh's) -o, which a
 # path set here would override.
 package: gen

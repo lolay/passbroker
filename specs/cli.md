@@ -4,7 +4,7 @@ Status: approved 2026-12-24 (the Owner's review). Owner: not needed. Built so fa
 the release pipeline ([releasing.md](releasing.md), `v0.1.0` released 2026-12-26), the root
 command with `--help`, `--version`, `--quiet`, `--no-color`, `help`, `completion`
 and `man` (roadmap m2); the session/v1 types in `internal/broker/gen`, `compat.yaml`,
-the [Makefile](#makefile)'s contract targets, the fake broker (`cmd/fakebroker`,
+the [Makefile](#makefile)'s contract targets, the fake broker (`api/fake/cmd/fakebroker`,
 `make fake-run`, [fake-broker.md](fake-broker.md)) and the conformance suite (m3).
 `status`, `start`, `add`, `extend`, `end`, `try`, `token`, `config` and `serve` are
 stubs until m4: they take any arguments, and any flags after the command name, and exit
@@ -552,7 +552,7 @@ message bundles.
   POSIX order, then English. A cloud runner usually sets `C.UTF-8` or nothing, so its
   agent reads English; a person in a French terminal reads French. `--verbose` and
   `doctor` print the locale and where it came from.
-- **Bundles:** `internal/i18n/messages.en.go` is the full source; `messages.es.go` and
+- **Bundles:** `cli/internal/i18n/messages.en.go` is the full source; `messages.es.go` and
   `messages.fr.go` are full, region-neutral bundles; `es-MX`, `fr-CA` and `fr-FR`
   overlays are allowed and start empty. Every human message has a stable key; CI fails
   if `es` or `fr` misses a key that `en` has.
@@ -669,7 +669,7 @@ clears every hook until one comes back.
 
 ## Adapters
 
-One package per delivery under `internal/adapter/`, each with `Install(grant)`,
+One package per delivery under `cli/internal/adapter/`, each with `Install(grant)`,
 `Refresh(token)`, `Clear()`, and a check for an existing login that tells a
 foreign one (declined) from a Passbroker leftover (replaced, F4). Order of
 work follows the roadmap:
@@ -729,8 +729,8 @@ as [releasing.md](releasing.md) describes it:
   `README.md`; `checksums.txt`; GitHub Releases on `lolay/passbroker`.
 - Install: `brew install lolay/tap/passbroker`, `scoop bucket add lolay
   https://github.com/lolay/scoop-bucket` then `scoop install lolay/passbroker`,
-  `go install github.com/lolay/passbroker/cmd/passbroker@latest` (Go 1.27 or later,
-  the floor in `go.mod`), or the release archive.
+  `go install github.com/lolay/passbroker/cli/cmd/passbroker@latest` (Go 1.27 or later,
+  the floor in `go.mod`; releases after v0.1.0), or the release archive.
 - First release: `checksums.txt` only. Required in the CLI's launchable bar
   (roadmap m8, Q1): cosign signatures, SBOMs, Developer ID notarization for macOS and
   Authenticode for Windows.
@@ -743,21 +743,23 @@ Go (pinned in `.go-version` to the latest patch of the line triage and ghx use),
 `AreaPrinter` for the live area, go-pretty tables (`StyleLight`), `goccy/go-yaml`,
 `oapi-codegen` types for session/v1, golangci-lint v2
 with gosec, `govulncheck` blocking; for the contract, Redocly lint (Node, a build
-tool only) and `oasdiff breaking`. Layout: `cmd/passbroker`, `cmd/fakebroker`,
-`internal/{cli,config,platform,session,broker,watch,serve,adapter/*,redact,buildinfo,fakebroker}`,
-`conformance/`, `openapi/`, `skills/`, `hooks/`, `.claude-plugin/`, `man/`.
+tool only) and `oasdiff breaking`. Layout, one `go.mod` at the root:
+`cli/cmd/passbroker` and `cli/internal/{cli,config,platform,session,broker,watch,serve,adapter/*,redact}`;
+`api/contract/`, `api/fake/cmd/fakebroker`, `api/internal/fakebroker` and
+`api/conformance/`; `internal/{broker/gen,buildinfo}`, which both use; and
+`skills/`, `hooks/`, `.claude-plugin/`, `man/`.
 Tests: fakes over mocks; golden files for every flow above; fake provider binaries
-on `PATH` for adapter tests; the fake broker in-process for everything that talks
-to a broker.
+on `PATH` for adapter tests; the fake broker for everything that talks to a broker
+([fake-broker.md](fake-broker.md), Q2, on running it in-process).
 
 **Makefile.** The standard core verbs (`help`, `init`, `doctor`, `build`, `lint`, `test`, `ci`, ...), split only where a target
 does something the core verb can't:
 
 | Target | Does |
 |---|---|
-| `build` | `go build -o bin/ ./cmd/...`, stamped with the build version ([Output](#output)): `bin/passbroker` and `bin/fakebroker` in one compile |
+| `build` | `go build -o bin/ ./cli/cmd/... ./api/fake/cmd/...`, stamped with the build version ([Output](#output)): `bin/passbroker` and `bin/fakebroker` in one compile |
 | `vuln` | `govulncheck ./...`, part of `ci` |
-| `generate` | writes the session/v1 Go types (`internal/broker/gen`) from [`openapi/session-v1.yaml`](../openapi/session-v1.yaml), in the `##@ Contract` section |
+| `generate` | writes the session/v1 Go types (`internal/broker/gen`) from [`api/contract/session-v1.yaml`](../api/contract/session-v1.yaml), in the `##@ Contract` section |
 | `generate-check`, `openapi-lint`, `openapi-compat` | the types are current, the document lints clean, `compat.yaml` matches its version; part of `lint` |
 | `openapi-breaking` | `oasdiff breaking` against the last release tag, part of `ci` |
 | `man` | `build`, then writes `man/man1/passbroker.1`, dated by the commit |

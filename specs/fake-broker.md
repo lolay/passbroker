@@ -13,13 +13,14 @@ is first proven against.
 
 ## What it is
 
-- **A package**, `internal/fakebroker`: `fakebroker.New(opts) (*Broker, error)`
+- **A package**, `api/internal/fakebroker`: `fakebroker.New(opts) (*Broker, error)`
   returns an `http.Handler` with every session/v1 route, plus the person's side as
   methods (`Approve`, `Deny`, `EnterCode`, `RevokeSession`, `Refuse`, ...), which the
-  control API calls too. The error is for options that contradict each other. The
-  CLI's tests start it in-process with `httptest.NewServer`, so they need
-  no ports, no network and no build step.
-- **A binary**, `cmd/fakebroker`, for hand testing, demos and other people's
+  control API calls too. The error is for options that contradict each other.
+  Tests under `api/` start it in-process with `httptest.NewServer`, so they need no
+  ports, no network and no build step. Go keeps `cli/` from importing it, so how
+  the CLI's tests run it is open (Q2).
+- **A binary**, `api/fake/cmd/fakebroker`, for hand testing, demos and other people's
   CI. `make build` builds it with the CLI, and `make fake-run` builds, then
   serves on `127.0.0.1:8787` ([cli.md](cli.md) "Makefile") and prints
   the line to export: `set -x PASSBROKER_URL http://127.0.0.1:8787` when `$SHELL` is
@@ -31,7 +32,8 @@ is first proven against.
   `FAKE_ARGS` passes flags through (`make fake-run FAKE_ARGS="--listen
   0.0.0.0:8787 --tls"`). No release carries a binary of it: it
   builds from source (`make build`, or
-  `go run github.com/lolay/passbroker/cmd/fakebroker@v0.1.0`), and the Homebrew
+  `go run github.com/lolay/passbroker/api/fake/cmd/fakebroker@latest`, from the
+  release after v0.1.0), and the Homebrew
   formula and Scoop manifest install only `passbroker` (Q1).
 - **Reachable from a VM.** `--listen 0.0.0.0:8787 --tls` serves HTTPS with a
   certificate naming `localhost`, every address the host listens on (link-local ones
@@ -228,7 +230,7 @@ session. The fake never stores the host's credentials; it shells out per mint.
 ## What it must get right
 
 The fake is only worth having if the CLI can't tell it from the real broker on any
-path the CLI takes. So: it passes the same `conformance/` suite the commercial
+path the CLI takes. So: it passes the same `api/conformance/` suite the commercial
 broker runs (DPoP binding, device-code errors, one open ask, `304` polling, SSE
 snapshot and heartbeat, problem types); it validates requests strictly; and a
 behavior the real broker adds later lands in the conformance suite first, then the
@@ -247,3 +249,9 @@ rate-limit (no `429`), or fail a provider's own prompt (`PROMPT_DENIED`,
 - **Q1. Ship `fakebroker` in releases?** (a) No, `go install` only: its users are
   CI and broker authors, who have Go. (b) Yes, as a separate archive, for machines
   without Go. Answered: (a), 2026-12-25.
+- **Q2. Where does the fake's package live once the CLI's tests need it?** It is in
+  `api/internal/`, which only `api/` can import: its exported API uses the types in
+  the root `internal/`, so it isn't made public. (a) Move it to the root
+  `internal/`, where code two components share goes; the CLI's tests run it
+  in-process. (b) Leave it, and the CLI's tests run the binary. Open; needed before
+  roadmap m4.

@@ -74,13 +74,14 @@ Install (from m2):
 brew install lolay/tap/passbroker                     # macOS, Linux, WSL
 scoop bucket add lolay https://github.com/lolay/scoop-bucket
 scoop install lolay/passbroker                        # Windows
-go install github.com/lolay/passbroker/cmd/passbroker@latest
+go install github.com/lolay/passbroker/cli/cmd/passbroker@latest
 ```
 
 Or grab an archive from [GitHub Releases](https://github.com/lolay/passbroker/releases).
 
 Building from source (`go install`, or `make build` in a checkout) needs Go 1.27 or
-later; see [`CONTRIBUTING.md`](./CONTRIBUTING.md) for a checkout.
+later; see [`CONTRIBUTING.md`](./CONTRIBUTING.md) for a checkout. The `go install`
+path above is for releases after v0.1.0, which has `cmd/passbroker`.
 
 See the whole flow with nothing at stake:
 
@@ -155,14 +156,14 @@ make fake-run FAKE_ARGS="--scenario approve-after=3s"
 You play the person on its approve page (`http://127.0.0.1:8787/approve`), a script
 plays them through its control API (`/_fake/`), or a scenario does it for you. It
 approves nobody real and its tokens are useless. The [conformance
-suite](specs/session-v1.md#conformance-suite) ([`conformance/`](conformance)) runs
+suite](specs/session-v1.md#conformance-suite) ([`api/conformance/`](api/conformance)) runs
 against any broker, given a `Person` that plays yours, and is how a broker proves it
 speaks session/v1. `make test` runs it against the fake.
 
 ## Status
 
 Design. The CLI, the contract and the fake broker are specified and approved. The
-contract is written, [openapi/session-v1.yaml](openapi/session-v1.yaml), and the fake
+contract is written, [api/contract/session-v1.yaml](api/contract/session-v1.yaml), and the fake
 broker serves every operation in it, with a person you can play, and passes the
 conformance suite.
 The build is at m2 (scaffold and release pipeline) and m3 (contract and fake

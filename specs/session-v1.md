@@ -1,9 +1,9 @@
 # session/v1: the public session contract
 
 Status: approved 2026-12-24 (the Owner's review). Owner: not needed. The document
-([`openapi/session-v1.yaml`](../openapi/session-v1.yaml)), its Go types,
+([`api/contract/session-v1.yaml`](../api/contract/session-v1.yaml)), its Go types,
 `compat.yaml`, a fake broker that serves every operation and the conformance suite
-in `conformance/` are built.
+in `api/conformance/` are built.
 
 The one contract the open CLI speaks to a broker: start a session, wait for the
 person's answer, mint provider tokens inside the grant, ask for more, end. The
@@ -688,13 +688,13 @@ authorization, the only call that takes an attestation). `429` carries
   is an additive change, a minor release of the contract and the CLI, never a major;
   a CLI that meets a reason it doesn't know treats `ORG_*` and `MEMBER_*` ones as a
   refusal and prints the `helpUrl`.
-- `openapi/session-v1.yaml` in this repo is the source of truth and this spec
+- `api/contract/session-v1.yaml` in this repo is the source of truth and this spec
   explains it; `make generate` writes the Go types from it. CI runs
   `oasdiff breaking` against the last release tag that has the document. There a
   new enum value or union member is a warning, since clients ignore what they don't
   know, and a dropped request member is an error, since servers keep what a
   released CLI sends. A dropped response member, optional ones included, is an error
-  too, since a released CLI may read it (`openapi/oasdiff-severity.txt`).
+  too, since a released CLI may read it (`api/contract/oasdiff-severity.txt`).
 - `v1` is a draft until launch brings the first outside users and `v1.0.0`
   declares it stable (roadmap m8). Before then a breaking change is a minor CLI release with a changelog
   call-out; after, it's `v2` beside `v1`.
@@ -707,9 +707,9 @@ Decided by the Owner 2026-12-24, and defined here, in the open repo, not by the
 broker. The CLI is a session/v1 client only; the native apps use the private API
 and aren't covered by this.
 
-- **The contract has a minor version.** `openapi/session-v1.yaml`'s `info.version`
+- **The contract has a minor version.** `api/contract/session-v1.yaml`'s `info.version`
   (`1.4.0`) rises with each additive change, released with this repo's tags.
-- **`compat.yaml`** at this repo's root says, for each release: the contract
+- **`api/contract/compat.yaml`** says, for each release: the contract
   version it implements (`contract: 1.4.0`), and the oldest CLI a broker built from
   it accepts (`minimumCli: 0.3.0`). The commercial broker reads it from the release
   tag it consumes, so raising the floor is a PR here and reaches the broker by the
@@ -744,8 +744,8 @@ and aren't covered by this.
 
 ## Conformance suite
 
-`conformance/` (a top-level package, importable by the commercial repo, so a labeled
-exception to "everything in `internal/`") runs black-box over HTTP against a base URL:
+`api/conformance/` (a public package, importable by the commercial repo, so a
+labeled exception to "everything in `internal/`") runs black-box over HTTP against a base URL:
 `conformance.Run(t, conformance.Target{...})`, each area a subtest. The person's side
 (approve, deny, revoke) isn't in this contract, so the suite takes a `Person`
 interface the target supplies: the fake implements it with its control API, the
