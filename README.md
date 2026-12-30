@@ -79,6 +79,9 @@ go install github.com/lolay/passbroker/cmd/passbroker@latest
 
 Or grab an archive from [GitHub Releases](https://github.com/lolay/passbroker/releases).
 
+Building from source (`go install`, or `make build` in a checkout) needs Go 1.27 or
+later; see [`CONTRIBUTING.md`](./CONTRIBUTING.md) for a checkout.
+
 See the whole flow with nothing at stake:
 
 ```bash

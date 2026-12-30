@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker_test
 
 import (
@@ -263,4 +266,31 @@ func withURL(got gen.DeviceAuthorizationResponse, from, to string) gen.DeviceAut
 	got.VerificationURI = strings.Replace(got.VerificationURI, from, to, 1)
 	got.VerificationURIComplete = strings.Replace(got.VerificationURIComplete, from, to, 1)
 	return got
+}
+
+// The broker shares no slice or pointer with its caller, in or out.
+func TestBroker_SharesNothingWithItsCaller(t *testing.T) {
+	t.Parallel()
+	providers := fakebroker.DefaultProviders()
+	organizations := fakebroker.DefaultOrganizations()
+	people := fakebroker.DefaultPeople()
+	s := newServer(t, fakebroker.Options{Providers: providers, Organizations: organizations, People: people})
+
+	providers[0].ID, providers[0].Deliveries[0] = "changed", "changed"
+	organizations[0].DefaultProviders[0] = "changed"
+	people[0].Organizations[0] = "changed"
+
+	m := newMachine(t, s)
+	m.start(map[string]string{"local_declines": `[{"provider":"aws","reason":"SIGNED_IN_AS_ANOTHER"}]`})
+	_, err := s.Approve(m.device.UserCode, fakebroker.Approval{})
+	require.NoError(t, err)
+	before := s.Sessions()
+	require.Equal(t, "gcp", before[0].Session.Grants[0].Provider)
+
+	got := s.Sessions()[0]
+	got.LocalDeclines[0].Provider = "changed"
+	*got.Session.MaxGrantSeconds = 1
+	*got.Asks[0].UserCode = "changed"
+	*got.Asks[0].Results[0].ExpiresAt = epoch
+	require.Equal(t, before, s.Sessions())
 }

@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -42,13 +45,14 @@ func TestRun_Help(t *testing.T) {
 	}
 }
 
-// Not parallel: it stamps the build version.
 func TestRun_Version(t *testing.T) {
-	stamp(t, "0.1.0", "abc1234", "12")
+	t.Parallel()
 
 	for _, arg := range []string{"--version", "-v"} {
 		t.Run(arg, func(t *testing.T) {
-			got := run(t, arg)
+			t.Parallel()
+
+			got := runAs(t, "0.1.0+abc1234 (12)", arg)
 
 			assert.Equal(t, 0, got.code)
 			assert.Empty(t, got.stderr)
@@ -124,7 +128,7 @@ func TestRun_Interrupted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	var out, errOut bytes.Buffer
-	c := cli.New(cli.Streams{In: strings.NewReader(""), Out: &out, Err: &errOut})
+	c := cli.New(cli.Streams{In: strings.NewReader(""), Out: &out, Err: &errOut}, "dev")
 
 	code := c.Run(ctx, []string{"status"})
 

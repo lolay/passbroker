@@ -64,6 +64,7 @@ session/v1 always starts here, in
 
 - Match the surrounding code, keep functions small, and wrap errors with context
   (`fmt.Errorf("...: %w", err)`).
+- A new Go file starts with the two-line licence header the others have.
 - New behavior needs tests, beside the code as `_test.go` files.
 - The files in `internal/cli/testdata/` hold the CLI's output. After a change that
   is meant to alter it, rewrite them with `go test ./internal/cli -update` and read

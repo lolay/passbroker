@@ -258,4 +258,4 @@ them:
 | Homebrew tap `lolay/tap/passbroker` | Primary (macOS, Linux and WSL) |
 | Scoop bucket `lolay/scoop-bucket` | Primary (native Windows) |
 | GitHub Releases | Primary (all six targets) |
-| `go install github.com/lolay/passbroker/cmd/passbroker@latest` | Works, but prints `passbroker dev`, and installs no man page |
+| `go install github.com/lolay/passbroker/cmd/passbroker@latest` | Works with Go 1.27 or later, but prints `passbroker dev`, and installs no man page |

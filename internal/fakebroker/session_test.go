@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker_test
 
 import (
@@ -224,7 +227,8 @@ func TestCreateAsk_StrictBody(t *testing.T) {
 	}
 	for name, body := range map[string]string{
 		"not JSON": `{"kind":`, "two values": `{} {}`, "repeated member": `{"kind":"ADD","kind":"EXTEND","providers":[]}`,
-		"not UTF-8": "{\"kind\":\"\xff\"}",
+		"repeated in a provider": `{"kind":"ADD","providers":[{"provider":"aws","provider":"gcp","grantSeconds":60}]}`,
+		"not UTF-8":              "{\"kind\":\"\xff\"}",
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := m.createAsk("k", body)
@@ -372,7 +376,7 @@ func TestMintToken_Shapes(t *testing.T) {
 	t.Parallel()
 	providers := append(fakebroker.DefaultProviders(), fakebroker.Provider{
 		Connection: gen.ConnectionKindAPITOKEN,
-		Provider:   gen.Provider{ID: "keyed", MaxGrantSeconds: 60},
+		ID:         "keyed", MaxGrantSeconds: 60,
 	})
 	s := newServer(t, fakebroker.Options{Providers: providers})
 	m := started(t, s, "gcp github aws azure databricks fake keyed")
@@ -461,6 +465,9 @@ func TestMintToken_AnotherSource(t *testing.T) {
 	broken.problem(http.StatusInternalServerError, gen.ProblemTypeAboutBlank)
 	require.NotContains(t, string(broken.body), "secret")
 	require.Contains(t, log.String(), "exec gcloud: a secret path", "the cause goes to the log alone")
+	require.Contains(t, log.String(), "request_id="+broken.header.Get("Passbroker-Request-Id"))
+	require.Contains(t, log.String(), `route="POST /session/v1/session/grants/{grant}"`)
+	require.NotContains(t, log.String(), "gcp:mintToken", "a path can hold a user code")
 
 	answer = func(fakebroker.MintRequest) (gen.MintedToken, error) { panic("a bug") }
 	m.mint("gcp").problem(http.StatusInternalServerError, gen.ProblemTypeAboutBlank)

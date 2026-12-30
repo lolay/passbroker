@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker
 
 import (
@@ -73,7 +76,7 @@ func (b *Broker) createAsk(w http.ResponseWriter, r *http.Request) error {
 		e.problem.Errors = &[]gen.ProblemError{{Detail: "must be one key of 1 to 255 visible characters", Header: &header}}
 		return e
 	}
-	req, err := readCreateAsk(w, r)
+	req, err := b.readCreateAsk(w, r)
 	if err != nil {
 		return err
 	}
@@ -249,20 +252,24 @@ func (b *Broker) waitSeconds(r *http.Request) (time.Duration, error) {
 	return seconds(n), nil
 }
 
-// customMethod splits `{id}:{method}`, which ServeMux can't route.
+// splitMethod splits a custom method's segment, `{id}:{method}`, which ServeMux
+// can't route, at its last colon. With no colon, id is the segment and ok false.
+func splitMethod(segment string) (id, method string, ok bool) {
+	return strings.CutLast(segment, ":")
+}
+
+// customMethod is the id of a segment that must name method. One with no method
+// is the item itself: a 405 with its allow, or a 404 where it has no routes.
 func customMethod(w http.ResponseWriter, segment, method, allow string) (string, error) {
-	i := strings.LastIndexByte(segment, ':')
-	if i < 0 {
-		if allow == "" {
-			return "", blankProblem(http.StatusNotFound, "")
-		}
+	id, got, ok := splitMethod(segment)
+	switch {
+	case !ok && allow != "":
 		w.Header().Set("Allow", allow)
 		return "", blankProblem(http.StatusMethodNotAllowed, "")
-	}
-	if segment[i+1:] != method {
+	case !ok || got != method:
 		return "", blankProblem(http.StatusNotFound, "")
 	}
-	return segment[:i], nil
+	return id, nil
 }
 
 // askMethod is operation 7, the one method an ask has.
@@ -372,7 +379,7 @@ func (b *Broker) confirmCleared(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	req, err := readConfirmCleared(w, r)
+	req, err := b.readConfirmCleared(w, r)
 	if err != nil {
 		return err
 	}

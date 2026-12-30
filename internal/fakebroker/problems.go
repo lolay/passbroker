@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker
 
 import (
@@ -127,7 +130,8 @@ func (b *Broker) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	e, ok := errors.AsType[*apiError](err)
 	if !ok {
-		b.logger.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "err", err)
+		// The route's pattern, not the path: a path can hold a user code.
+		b.logger.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
 		e = blankProblem(http.StatusInternalServerError, "")
 	}
 	if e.challenge != "" {

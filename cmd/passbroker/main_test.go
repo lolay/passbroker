@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 //go:build unix
 
 package main
@@ -8,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -45,6 +49,8 @@ func TestRun_TerminalThatNeverAnswers(t *testing.T) {
 		code int
 	}{
 		{name: "--help", args: []string{"--help"}, want: "passbroker [command]"},
+		// An unstamped build, as the test binary is.
+		{name: "--version", args: []string{"--version"}, want: "passbroker dev\n"},
 		{name: "a command's --help", args: []string{"start", "--help"}, want: "passbroker start"},
 		{name: "a bad command", args: []string{"statuz"}, code: 3, want: `unknown command "statuz"`},
 	}
@@ -80,4 +86,21 @@ func TestRun_TerminalThatNeverAnswers(t *testing.T) {
 			assert.Contains(t, strings.ReplaceAll(out.String(), "\r\n", "\n"), tt.want)
 		})
 	}
+}
+
+// What the linker stamps, as `make build` and a release do, is what --version
+// says.
+func TestBuild_ReportsTheStampedVersion(t *testing.T) {
+	t.Parallel()
+
+	const pkg = "github.com/lolay/passbroker/internal/buildinfo."
+	binary := filepath.Join(t.TempDir(), "passbroker")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary,
+		"-ldflags", "-X "+pkg+"Version=9.8.7 -X "+pkg+"Sha=abc1234 -X "+pkg+"BuildCode=42", ".")
+	out, err := build.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+
+	version, err := exec.CommandContext(t.Context(), binary, "--version").Output()
+	require.NoError(t, err)
+	assert.Equal(t, "passbroker 9.8.7+abc1234 (42)\n", string(version))
 }

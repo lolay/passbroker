@@ -1,7 +1,10 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker
 
 import (
-	"encoding/json"
+	json "encoding/json/v2"
 	"testing"
 	"time"
 
@@ -37,6 +40,24 @@ func FuzzDecodeObject(f *testing.F) {
 		reread, err := decodeObject(again)
 		require.NoError(t, err)
 		require.Len(t, reread, len(members))
+	})
+}
+
+func FuzzSplitMethod(f *testing.F) {
+	f.Add("")
+	f.Add("K7QX-9P2M:approve")
+	f.Add("a:b:cancel")
+	f.Add(":")
+	f.Fuzz(func(t *testing.T, segment string) {
+		id, method, ok := splitMethod(segment) // never panics
+		if !ok {
+			require.NotContains(t, segment, ":")
+			require.Equal(t, segment, id)
+			require.Empty(t, method)
+			return
+		}
+		require.Equal(t, segment, id+":"+method)
+		require.NotContains(t, method, ":", "split at the last colon")
 	})
 }
 

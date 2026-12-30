@@ -1,36 +1,36 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
-
-	"github.com/lolay/passbroker/internal/buildinfo"
 )
 
 const flagNoColor = "no-color"
 
 // newRoot builds the command tree. cobra adds --version and -v to a root that
 // has a Version.
-func newRoot(in io.Reader, out, errOut io.Writer) *cobra.Command {
+func newRoot(streams Streams, version string) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "passbroker",
 		Short: "Lend your logins to an agent session, on your approval",
 		// Wrapped here, as cobra prints it as it is.
 		Long: "passbroker lends an agent session your logins at Google Cloud, GitHub, AWS and\n" +
 			"other providers, for a short grant that you approve and can revoke.",
-		Version: buildinfo.String(),
+		Version: version,
 		// Run prints the error itself, as plain lines.
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
 	// The completion command takes its writer from the root when it's built,
 	// so the streams are set first.
-	root.SetIn(in)
-	root.SetOut(out)
-	root.SetErr(errOut)
+	root.SetIn(streams.In)
+	root.SetOut(streams.Out)
+	root.SetErr(streams.Err)
 	root.SetVersionTemplate("{{.Name}} {{.Version}}\n")
 
 	flags := root.PersistentFlags()

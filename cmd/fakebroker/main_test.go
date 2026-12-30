@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -107,7 +110,7 @@ func TestOptions_LogsWhyARequestFailed(t *testing.T) {
 	require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body)
 	require.NotContains(t, rec.Body.String(), "entropy")
 	require.Contains(t, stderr.String(), "no entropy")
-	require.Contains(t, stderr.String(), "path=/oauth/device_authorization")
+	require.Contains(t, stderr.String(), `route="POST /oauth/device_authorization"`)
 	require.NotContains(t, stderr.String(), form.Get("dpop_jkt"))
 }
 

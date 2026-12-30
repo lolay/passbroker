@@ -1,7 +1,6 @@
-// Package fakebroker is a broker that speaks session/v1 from memory, so the CLI
-// can be built and tested with no hosted service, account or phone
-// (specs/fake-broker.md). It grants access to nobody real: whoever holds a *Broker
-// plays the person.
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker
 
 import (
@@ -15,6 +14,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/go-playground/validator/v10"
 
 	"github.com/lolay/passbroker/internal/broker/gen"
 )
@@ -94,13 +95,14 @@ type Broker struct {
 	ids    *ids
 	// requestIDs is apart from ids, so a request more or less changes no later id.
 	requestIDs *ids
-	mux        *http.ServeMux
+	router     http.Handler // the routes, behind routerProblems
 	docs       docs
 	compat     compat
 	origins    []string
 	script     script
 	// crossOrigin keeps a web page from playing the person.
 	crossOrigin *http.CrossOriginProtection
+	bodies      *validator.Validate
 
 	// What follows is guarded by mu.
 	deviceCodes   map[digest]*ask // removed once redeemed
@@ -131,17 +133,19 @@ func New(opts Options) (*Broker, error) {
 	if err != nil {
 		return nil, err
 	}
+	bodies, err := newBodyValidator()
+	if err != nil {
+		return nil, fmt.Errorf("register the body validations: %w", err)
+	}
 	b := &Broker{
-		script: played, crossOrigin: http.NewCrossOriginProtection(),
+		bodies: bodies, script: played, crossOrigin: http.NewCrossOriginProtection(),
 		clock: opts.Clock, tokens: opts.Tokens, logger: opts.Logger,
 		ids: &ids{random: opts.Random}, requestIDs: &ids{random: rand.Reader}, docs: pages, compat: versions,
 		deviceCodes: map[digest]*ask{}, accessTokens: map[digest]*accessToken{},
 		refreshTokens: map[digest]*session{}, failing: map[string]bool{},
 		rejectAttestation: opts.RejectAttestation,
-		world: world{
-			providers: opts.Providers, organizations: opts.Organizations, people: opts.People,
-			notConnected: opts.NotConnected, notAllowed: opts.NotAllowed, config: DefaultConfig(),
-		},
+		providers:         opts.Providers, organizations: opts.Organizations, people: opts.People,
+		notConnected: opts.NotConnected, notAllowed: opts.NotAllowed, config: DefaultConfig(),
 	}
 	if b.clock == nil {
 		b.clock = SystemClock{}
@@ -152,6 +156,7 @@ func New(opts Options) (*Broker, error) {
 	if b.logger == nil {
 		b.logger = slog.New(slog.DiscardHandler)
 	}
+	b.logger = slog.New(contextHandler{b.logger.Handler()})
 	if b.tokens == nil {
 		ttl := opts.TokenTTL
 		if ttl == 0 {
@@ -171,6 +176,7 @@ func New(opts Options) (*Broker, error) {
 	if b.people == nil {
 		b.people = DefaultPeople()
 	}
+	b.world = b.clone() // before it is checked, so what is checked is what stays
 	if err := b.validate(); err != nil {
 		return nil, err
 	}
@@ -190,7 +196,7 @@ func New(opts Options) (*Broker, error) {
 	if opts.RequireNonce {
 		b.proofs.nonceSecret = b.ids.bytes(32)
 	}
-	b.mux = b.routes()
+	b.router = b.routerProblems(b.routes())
 	if err := b.play(); err != nil {
 		return nil, err
 	}

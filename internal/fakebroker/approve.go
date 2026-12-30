@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker
 
 import (
@@ -122,7 +125,7 @@ func (b *Broker) showAsk(w http.ResponseWriter, r *http.Request, status int, ref
 
 // postApprove is a button: approve, deny, or go through the sign-up.
 func (b *Broker) postApprove(w http.ResponseWriter, r *http.Request) error {
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	r.Body = cappedBody(w, r)
 	if err := r.ParseForm(); err != nil {
 		return blankProblem(http.StatusBadRequest, "the form could not be read")
 	}

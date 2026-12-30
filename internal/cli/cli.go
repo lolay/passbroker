@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 // Package cli is the passbroker command line: the root command, its global
 // flags and exit codes, and a stub for each session command that isn't built
 // yet (specs/cli.md).
@@ -22,11 +25,13 @@ type Streams struct {
 // CLI runs one passbroker command line.
 type CLI struct {
 	streams Streams
+	version string
 }
 
-// New returns a CLI that reads and writes streams.
-func New(streams Streams) *CLI {
-	return &CLI{streams: streams}
+// New returns a CLI that reads and writes streams and reports version, the
+// build version of the binary it runs in.
+func New(streams Streams, version string) *CLI {
+	return &CLI{streams: streams, version: version}
 }
 
 // Run runs args, the command line without the program name, and returns the
@@ -37,7 +42,7 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 	if args == nil {
 		args = []string{}
 	}
-	root := newRoot(c.streams.In, c.streams.Out, c.streams.Err)
+	root := newRoot(c.streams, c.version)
 	root.SetArgs(args)
 
 	// cobra reaches this hook only once the line has parsed and its arguments

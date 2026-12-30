@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker
 
 import (
@@ -73,7 +76,7 @@ func (b *Broker) Sessions() []Snapshot {
 	defer b.mu.Unlock()
 	all := make([]Snapshot, 0, len(b.sessions))
 	for _, s := range b.sessions {
-		snap := Snapshot{Session: b.sessionView(s), LocalDeclines: s.localDeclines}
+		snap := Snapshot{Session: b.sessionView(s), LocalDeclines: slices.Clone(s.localDeclines)}
 		for _, k := range s.asks {
 			snap.Asks = append(snap.Asks, k.view())
 		}

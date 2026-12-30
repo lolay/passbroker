@@ -3,14 +3,12 @@
 # OpenAPI document. Writes nothing in the tree.
 set -euo pipefail
 
-config=internal/broker/gen/oapi-codegen.yaml
-document=openapi/session-v1.yaml
 committed=internal/broker/gen/types.gen.go
 
 fresh=$(mktemp)
 trap 'rm -f "$fresh"' EXIT
 
-go tool oapi-codegen -config "$config" -o "$fresh" "$document"
+scripts/generate.sh "$fresh"
 if ! diff -u "$committed" "$fresh"; then
   echo "check-generated: $committed is stale; run: make generate" >&2
   exit 1

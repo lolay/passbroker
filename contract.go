@@ -1,3 +1,6 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 // Package passbroker holds the public contract's files, for a broker that serves
 // them: the OpenAPI document and which CLI works with which broker
 // (specs/session-v1.md). The files are embedded here because a Go file can only

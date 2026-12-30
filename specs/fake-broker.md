@@ -26,7 +26,8 @@ is first proven against.
   fish, and `export PASSBROKER_URL=http://127.0.0.1:8787` otherwise. (Fish's form
   sets nothing in bash or sh, and says nothing either, so the CLI would talk to the
   hosted broker.) What it can't tell a client, such as why it answered `500`, it logs
-  to stderr, never with a token, a code or a proof.
+  to stderr with the request's id and the route's pattern (not its path, which can
+  hold a user code), never with a token, a code or a proof.
   `FAKE_ARGS` passes flags through (`make fake-run FAKE_ARGS="--listen
   0.0.0.0:8787 --tls"`). No release carries a binary of it: it
   builds from source (`make build`, or

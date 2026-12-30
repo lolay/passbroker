@@ -1,12 +1,12 @@
+// Copyright 2026 Lolay, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
 package fakebroker
 
 import (
-	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/lolay/passbroker/internal/broker/gen"
@@ -16,9 +16,6 @@ import (
 // (specs/fake-broker.md "Playing the person"). It isn't in the contract. It
 // changes state with no credential, so it answers loopback callers only and
 // refuses a page of another origin.
-
-// maxAdvanceSeconds is ten years, more than any test steps at once.
-const maxAdvanceSeconds = 315_360_000
 
 // advancer is a clock that can be moved, as FakeClock can.
 type advancer interface{ Advance(time.Duration) }
@@ -98,57 +95,66 @@ func personProblem(err error) error {
 	return err
 }
 
-// splitMethod splits `{id}:{method}`, which ServeMux can't route.
-func splitMethod(segment string) (id, method string) {
-	if i := strings.LastIndexByte(segment, ':'); i >= 0 {
-		return segment[:i], segment[i+1:]
+// controlBody reads a control route's JSON object into the struct dst points to,
+// which has every member the route takes. A request with no body has none.
+func (b *Broker) controlBody(w http.ResponseWriter, r *http.Request, dst any) error {
+	members := object{}
+	if r.ContentLength != 0 {
+		var err error
+		if members, err = readJSON(w, r); err != nil {
+			return err
+		}
 	}
-	return segment, ""
-}
-
-// controlBody reads a control route's JSON object, which has these members and
-// no other. A request with no body has none.
-func controlBody(w http.ResponseWriter, r *http.Request, names ...string) (map[string]json.RawMessage, error) {
-	if r.ContentLength == 0 {
-		return map[string]json.RawMessage{}, nil
-	}
-	members, err := readJSON(w, r)
+	errs, err := b.decodeMembers("#", members, dst)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if errs := unknownMembers("#", members, names...); len(errs) > 0 {
-		return nil, validationProblem(errs...)
+	if len(errs) > 0 {
+		return validationProblem(errs...)
 	}
-	return members, nil
+	return nil
 }
 
-// optional sets to from a member that was sent, and says when it isn't a T.
-func optional[T any](members map[string]json.RawMessage, name string, to *T, errs *[]gen.ProblemError) {
-	raw, sent := members[name]
-	if !sent {
-		return
+// The control API's bodies. Every member is optional except seconds.
+type (
+	approvalBody struct {
+		GrantSeconds *int     `json:"grantSeconds" validate:"omitnil,min=1" detail:"must be a whole number, at least 1"`
+		Number       string   `json:"number"`
+		Account      string   `json:"account"`
+		Providers    []string `json:"providers"`
+		Added        []string `json:"added"`
 	}
-	v, ok := decodeAs[T](raw)
-	if !ok {
-		*errs = append(*errs, fieldError("#/"+name, "has the wrong type"))
-		return
+	sessionRevokeBody struct {
+		By gen.SessionRevokedEventRevokedBy `json:"by"`
 	}
-	*to = v
-}
+	refusalBody struct {
+		Reason       gen.RefusalReason `json:"reason"`
+		Organization string            `json:"organization"`
+		Account      string            `json:"account"`
+		Provider     string            `json:"provider"`
+	}
+	mintFailureBody struct {
+		Provider string `json:"provider"`
+	}
+	advanceBody struct {
+		// Ten years at most, more than any test steps at once.
+		Seconds int `json:"seconds" validate:"min=1,max=315360000" detail:"must be 1 to 315360000"`
+	}
+)
 
 func (b *Broker) controlAsk(w http.ResponseWriter, r *http.Request) error {
-	ref, method := splitMethod(r.PathValue("ask"))
+	ref, method, _ := splitMethod(r.PathValue("ask"))
 	var answered gen.Ask
 	var err error
 	switch method {
 	case "approve":
 		var a Approval
-		if a, err = readApproval(w, r); err != nil {
+		if a, err = b.readApproval(w, r); err != nil {
 			return err
 		}
 		answered, err = b.Approve(ref, a)
 	case "deny":
-		if _, err = controlBody(w, r); err != nil {
+		if err = b.controlBody(w, r, &struct{}{}); err != nil {
 			return err
 		}
 		answered, err = b.Deny(ref)
@@ -161,23 +167,14 @@ func (b *Broker) controlAsk(w http.ResponseWriter, r *http.Request) error {
 	return b.writeData(w, r, http.StatusOK, controlData{Data: answered})
 }
 
-func readApproval(w http.ResponseWriter, r *http.Request) (Approval, error) {
-	var a Approval
-	members, err := controlBody(w, r, "number", "providers", "grantSeconds", "added", "account")
-	if err != nil {
-		return a, err
+func (b *Broker) readApproval(w http.ResponseWriter, r *http.Request) (Approval, error) {
+	var body approvalBody
+	if err := b.controlBody(w, r, &body); err != nil {
+		return Approval{}, err
 	}
-	var errs []gen.ProblemError
-	optional(members, "number", &a.Number, &errs)
-	optional(members, "providers", &a.Providers, &errs)
-	optional(members, "added", &a.Added, &errs)
-	optional(members, "account", &a.Account, &errs)
-	optional(members, "grantSeconds", &a.GrantSeconds, &errs)
-	if _, sent := members["grantSeconds"]; sent && a.GrantSeconds < 1 {
-		errs = append(errs, fieldError("#/grantSeconds", "must be at least 1"))
-	}
-	if len(errs) > 0 {
-		return a, validationProblem(errs...)
+	a := Approval{Number: body.Number, Providers: body.Providers, Added: body.Added, Account: body.Account}
+	if body.GrantSeconds != nil {
+		a.GrantSeconds = *body.GrantSeconds
 	}
 	return a, nil
 }
@@ -193,20 +190,15 @@ func (b *Broker) writeSession(w http.ResponseWriter, r *http.Request, name strin
 }
 
 func (b *Broker) controlSession(w http.ResponseWriter, r *http.Request) error {
-	name, method := splitMethod(r.PathValue("name"))
+	name, method, _ := splitMethod(r.PathValue("name"))
 	if method != "revoke" {
 		return blankProblem(http.StatusNotFound, "a session takes :revoke")
 	}
-	members, err := controlBody(w, r, "by")
-	if err != nil {
+	var body sessionRevokeBody
+	if err := b.controlBody(w, r, &body); err != nil {
 		return err
 	}
-	var revocation Revocation
-	var errs []gen.ProblemError
-	optional(members, "by", &revocation.By, &errs)
-	if len(errs) > 0 {
-		return validationProblem(errs...)
-	}
+	revocation := Revocation{By: body.By}
 	if err := b.RevokeSession(name, revocation); err != nil {
 		return personProblem(err)
 	}
@@ -215,11 +207,11 @@ func (b *Broker) controlSession(w http.ResponseWriter, r *http.Request) error {
 
 func (b *Broker) controlGrant(w http.ResponseWriter, r *http.Request) error {
 	name := r.PathValue("name")
-	provider, method := splitMethod(r.PathValue("grant"))
+	provider, method, _ := splitMethod(r.PathValue("grant"))
 	if method != "revoke" {
 		return blankProblem(http.StatusNotFound, "a grant takes :revoke")
 	}
-	if _, err := controlBody(w, r); err != nil {
+	if err := b.controlBody(w, r, &struct{}{}); err != nil {
 		return err
 	}
 	if err := b.RevokeGrant(name, provider); err != nil {
@@ -229,19 +221,11 @@ func (b *Broker) controlGrant(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (b *Broker) controlRefuse(w http.ResponseWriter, r *http.Request) error {
-	members, err := controlBody(w, r, "reason", "organization", "account", "provider")
-	if err != nil {
+	var body refusalBody
+	if err := b.controlBody(w, r, &body); err != nil {
 		return err
 	}
-	var refusal Refusal
-	var errs []gen.ProblemError
-	optional(members, "reason", &refusal.Reason, &errs)
-	optional(members, "organization", &refusal.Organization, &errs)
-	optional(members, "account", &refusal.Account, &errs)
-	optional(members, "provider", &refusal.Provider, &errs)
-	if len(errs) > 0 {
-		return validationProblem(errs...)
-	}
+	refusal := Refusal(body)
 	if err := b.Refuse(refusal); err != nil {
 		return personProblem(err)
 	}
@@ -256,17 +240,11 @@ func (b *Broker) controlLiftRefusals(w http.ResponseWriter, _ *http.Request) err
 }
 
 func (b *Broker) controlFailMints(w http.ResponseWriter, r *http.Request) error {
-	members, err := controlBody(w, r, "provider")
-	if err != nil {
+	var body mintFailureBody
+	if err := b.controlBody(w, r, &body); err != nil {
 		return err
 	}
-	var provider string
-	var errs []gen.ProblemError
-	optional(members, "provider", &provider, &errs)
-	if len(errs) > 0 {
-		return validationProblem(errs...)
-	}
-	if err := b.FailMints(provider); err != nil {
+	if err := b.FailMints(body.Provider); err != nil {
 		return personProblem(err)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -284,15 +262,11 @@ func (b *Broker) controlAdvance(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return blankProblem(http.StatusNotFound, "the clock only moves with --fake-clock")
 	}
-	members, err := controlBody(w, r, "seconds")
-	if err != nil {
+	var body advanceBody
+	if err := b.controlBody(w, r, &body); err != nil {
 		return err
 	}
-	n, ok := decodeAs[int](members["seconds"])
-	if !ok || n < 1 || n > maxAdvanceSeconds {
-		return validationProblem(fieldError("#/seconds", "must be 1 to "+strconv.Itoa(maxAdvanceSeconds)))
-	}
-	clock.Advance(seconds(n))
+	clock.Advance(seconds(body.Seconds))
 	return b.writeData(w, r, http.StatusOK, controlData{Data: map[string]time.Time{"now": b.now()}})
 }
 
