@@ -4,8 +4,8 @@
 # Usage: scripts/check-compat.sh [compat.yaml] [openapi.yaml]
 set -euo pipefail
 
-compat=${1:-compat.yaml}
-document=${2:-openapi/session-v1.yaml}
+compat=${1:-api/contract/compat.yaml}
+document=${2:-api/contract/session-v1.yaml}
 semver='^[0-9]+\.[0-9]+\.[0-9]+$'
 
 fail() {

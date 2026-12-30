@@ -5,4 +5,4 @@ extends:
 
 apis:
   session-v1:
-    root: openapi/session-v1.yaml
+    root: api/contract/session-v1.yaml

@@ -102,7 +102,7 @@ doctor: ## Check the dev environment with triage (MODE=default|release, STRICT=1
 	triage --profile "$(MODE)" $(if $(filter 1,$(STRICT)),--strict)
 
 build: ## Compile every command into bin/, stamped with the build version
-	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/ ./cmd/...
+	go build -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/ ./cli/cmd/... ./api/fake/cmd/...
 
 lint: openapi-lint openapi-compat generate-check ## Static checks: the contract, format and go.mod drift, go vet, golangci-lint
 	go tool golangci-lint fmt --diff

@@ -29,7 +29,7 @@ before:
 
 builds:
   - id: passbroker
-    main: ./cmd/passbroker
+    main: ./cli/cmd/passbroker
     binary: passbroker
     env:
       - CGO_ENABLED=0

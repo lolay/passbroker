@@ -5,7 +5,7 @@ set -euo pipefail
 
 out=${1:?usage: scripts/generate.sh <file>}
 config=internal/broker/gen/oapi-codegen.yaml
-document=openapi/session-v1.yaml
+document=api/contract/session-v1.yaml
 
 types=$(mktemp)
 trap 'rm -f "$types"' EXIT
