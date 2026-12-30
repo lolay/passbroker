@@ -3,6 +3,23 @@
 All notable changes to this project are recorded here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [v0.2.0] - 2026-12-30
+
+### Changed
+
+- Building from source (`go install`, `go run` or `make build`) needs Go 1.27 or later.
+  The released binaries need no Go.
+- The fake broker answers `400` to a member repeated anywhere in a request body, as it
+  already did at the top level, and its log names a request's id and route, not its
+  path.
+- `go install` and `go run` take new paths:
+  `github.com/lolay/passbroker/cli/cmd/passbroker` and
+  `github.com/lolay/passbroker/api/fake/cmd/fakebroker`. Homebrew, Scoop and the
+  release archives don't change.
+- Go importers: the conformance suite is `github.com/lolay/passbroker/api/conformance`,
+  and the contract's files are `github.com/lolay/passbroker/api/contract`, package
+  `contract`, in place of the module's root package.
+
 ## [v0.1.0] - 2026-12-26
 
 ### Added
