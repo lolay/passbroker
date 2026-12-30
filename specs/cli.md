@@ -767,7 +767,8 @@ does something the core verb can't:
 | `fake-run` | `build`, then serves the fake on `127.0.0.1:8787` with `FAKE_ARGS`, in its own `##@ Fake broker` section ([fake-broker.md](fake-broker.md)) |
 
 No per-binary build or test targets: it's one Go module, both binaries compile
-together in about the time of one, and the CLI's tests run the fake in-process.
+together in about the time of one, and the CLI's tests use the fake
+([fake-broker.md](fake-broker.md), Q2).
 `fake-run` earns its place because it's a long-running server with defaults to
 remember; running the CLI is just `bin/passbroker`. A target gets added when
 something needs one binary alone and `build` won't do.

@@ -33,7 +33,7 @@ is first proven against.
   0.0.0.0:8787 --tls"`). No release carries a binary of it: it
   builds from source (`make build`, or
   `go run github.com/lolay/passbroker/api/fake/cmd/fakebroker@latest`, from the
-  release after v0.1.0), and the Homebrew
+  release after v0.1.0, which has it under the root `cmd/`), and the Homebrew
   formula and Scoop manifest install only `passbroker` (Q1).
 - **Reachable from a VM.** `--listen 0.0.0.0:8787 --tls` serves HTTPS with a
   certificate naming `localhost`, every address the host listens on (link-local ones

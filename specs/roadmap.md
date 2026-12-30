@@ -237,7 +237,8 @@ fake, with the `fake` provider's token file standing in for a real tool. Tag
 `Idempotency-Key`, problem mapping, the version check both ways, operation 12 read
 once and held in memory), `cli/internal/platform` (detection only; attestation is m7).
 Before the first of its commands lands (s2), `ci.yml` also runs the tests on macOS
-and Windows. Check: unit tests against the in-process fake.
+and Windows. Check: unit tests against the fake
+([fake-broker.md](fake-broker.md), Q2).
 
 #### ⬜ s2 - start, status and waiting
 
